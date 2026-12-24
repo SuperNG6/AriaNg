@@ -37,6 +37,10 @@
                 delete options.dir;
             }
 
+            if (options['bt-cleanup-mode']) {
+                angular.extend(options, aria2SettingService.cleanupOptions(options['bt-cleanup-mode']));
+                delete options['bt-cleanup-mode'];
+            }
             return options;
         };
 
@@ -114,13 +118,7 @@
             taskType: 'urls',
             urls: '',
             uploadFile: null,
-            availableOptions: (function () {
-                var keys = aria2SettingService.getNewTaskOptionKeys();
-
-                return aria2SettingService.getSpecifiedOptions(keys, {
-                    disableRequired: true
-                });
-            })(),
+            availableOptions: [],
             globalOptions: null,
             options: getRememberedDownloadPathOptions(),
             optionFilter: {
@@ -177,6 +175,11 @@
             $rootScope.loadPromise = aria2SettingService.getGlobalOption(function (response) {
                 if (response.success) {
                     $scope.context.globalOptions = response.data;
+                    $scope.context.availableOptions = aria2SettingService.getSpecifiedOptions(aria2SettingService.getNewTaskOptionKeys(), {
+                        disableRequired: true,
+                        creating: true,
+                        values: response.data
+                    });
                 }
             });
         };
@@ -209,7 +212,22 @@
             }, angular.element('#file-holder'));
         };
 
+        // 输入错误时尚未写入 options，不能用旧值或默认代理悄悄提交。
+        var hasInvalidOption = function () {
+            var options = $scope.context.availableOptions;
+            for (var i = 0; i < options.length; i++) {
+                if (angular.isDefined(options[i].invalidInput)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
         $scope.isNewTaskValid = function () {
+            if (hasInvalidOption()) {
+                return false;
+            }
+
             if ($scope.btFileFilterContext && $scope.btFileFilterContext.enabled &&
                 !$scope.isBtFileFilterValid()) {
                 return false;
@@ -223,6 +241,9 @@
         };
 
         $scope.startDownload = function (pauseOnAdded) {
+            if (hasInvalidOption()) {
+                return;
+            }
             // 捕获提交瞬间的类型、阈值和启动意图；用户在 RPC 返回前修改表单，不能改变已提交任务的处理方式。
             var requestedPauseOnAdded = !!pauseOnAdded;
             var filterIntent = angular.copy($scope.getBtFileFilterIntent());

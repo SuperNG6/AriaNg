@@ -27,7 +27,16 @@
             return storageKey;
         };
 
+        // 两个选项必须一起提交，避免关闭即时清理后意外启用完成时删除。
+        var cleanupOptions = function (mode) {
+            return {
+                'bt-remove-unselected-file': mode === 'on-completion' ? 'true' : 'false',
+                'bt-remove-unselected-file-immediately': mode === 'immediate' ? 'true' : 'false'
+            };
+        };
+
         return {
+            cleanupOptions: cleanupOptions,
             isOptionKeyValid: function (key) {
                 var option = aria2AllOptions[key];
 
@@ -122,6 +131,12 @@
                 return availableOptions;
             },
             getSpecifiedOptions: function (keys, extendSettings) {
+                var values = (extendSettings && extendSettings.values) || {};
+                var task = extendSettings && extendSettings.task;
+                var creating = extendSettings && extendSettings.creating;
+                // 分支与上游可返回相同的版本号，按当前连接实际回传的选项判断。
+                var immediate = values['bt-remove-unselected-file-immediately'];
+                var enhanced = angular.isDefined(immediate) || angular.isDefined(values['retry-on-403']);
                 var options = [];
 
                 if (!keys) {
@@ -143,9 +158,16 @@
                         showHistory = !!optionKey.showHistory;
                     }
 
+                    // 已创建的任务不能热切换即时清理，启用时旧开关也不会生效。
+                    var cleanup = key === 'bt-remove-unselected-file' && angular.isDefined(immediate);
+                    if (cleanup && task && immediate === 'true') {
+                        key = 'bt-remove-unselected-file-immediately';
+                        readonly = true;
+                    }
+
                     var option = aria2AllOptions[key];
 
-                    if (!option) {
+                    if (!option || (option.capability && !angular.isDefined(values[option.capability]))) {
                         continue;
                     }
 
@@ -154,6 +176,23 @@
                         nameKey: 'options.' + key + '.name',
                         descriptionKey: 'options.' + key + '.description'
                     }, option);
+
+                    if (cleanup && !task) {
+                        option.key = 'bt-cleanup-mode';
+                        option.nameKey = 'options.bt-cleanup-mode.name';
+                        option.descriptionKey = 'options.bt-cleanup-mode.description';
+                        option.type = 'option';
+                        option.options = ['keep-files', 'on-completion', 'immediate'];
+                        option.defaultValue = 'keep-files';
+                    } else if (enhanced && key === 'max-connection-per-server') {
+                        option.max = 2147483647;
+                    } else if (enhanced && (key === 'piece-length' || key === 'min-split-size')) {
+                        option.pattern = '^[1-9]\\d*[KkMm]?$';
+                        option.minBytes = 1024;
+                        option.maxBytes = 1073741824;
+                    } else if (key.indexOf('bt-tracker-proxy') === 0 && !creating) {
+                        readonly = true;
+                    }
 
                     if (category) {
                         option.category = category;
@@ -244,12 +283,23 @@
             getGlobalOption: function (callback, silent) {
                 return aria2RpcService.getGlobalOption({
                     silent: !!silent,
-                    callback: callback
+                    callback: function (response) {
+                        var values = response.data;
+                        if (response.success && values && angular.isDefined(values['bt-remove-unselected-file-immediately'])) {
+                            values['bt-cleanup-mode'] = values['bt-remove-unselected-file-immediately'] === 'true' ?
+                                'immediate' : (values['bt-remove-unselected-file'] === 'true' ? 'on-completion' : 'keep-files');
+                        }
+                        callback(response);
+                    }
                 });
             },
             setGlobalOption: function (key, value, callback, silent) {
                 var data = {};
-                data[key] = value;
+                if (key === 'bt-cleanup-mode') {
+                    data = cleanupOptions(value);
+                } else {
+                    data[key] = value;
+                }
 
                 return aria2RpcService.changeGlobalOption({
                     options: data,

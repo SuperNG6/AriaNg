@@ -144,6 +144,9 @@
                         },
                         setError: function (cause, causeParams) {
                             destroyTooltip();
+                            if (angular.isDefined(attrs.modelValue)) {
+                                scope.option.invalidInput = scope.optionValue;
+                            }
                             value = 'error';
                             showTooltip(cause, 'error', causeParams);
                         },
@@ -202,6 +205,7 @@
                         return;
                     }
 
+                    delete scope.option.invalidInput;
                     if (scope.option.required && optionValue === '') {
                         scope.optionStatus.setError('Option value cannot be empty!');
                         return;
@@ -240,6 +244,23 @@
                     if (optionValue !== '' && angular.isDefined(scope.option.pattern) && !(new RegExp(scope.option.pattern).test(optionValue))) {
                         scope.optionStatus.setError('Input value is invalid!');
                         return;
+                    }
+
+                    if (optionValue !== '' && scope.option.minBytes) {
+                        var unit = /m$/i.test(optionValue) ? 1048576 : (/k$/i.test(optionValue) ? 1024 : 1);
+                        var bytes = parseInt(optionValue, 10) * unit;
+                        if (bytes < scope.option.minBytes || bytes > scope.option.maxBytes) {
+                            scope.optionStatus.setError('Input value is invalid!');
+                            return;
+                        }
+                    }
+
+                    if (scope.option.key === 'bt-tracker-proxy' && optionValue) {
+                        var port = Number(optionValue.split(':').pop());
+                        if (port < 1 || port > 65535) {
+                            scope.optionStatus.setError('Input value is invalid!');
+                            return;
+                        }
                     }
 
                     var data = {
@@ -294,6 +315,11 @@
 
                 // 外部值先转换为输入框的显示单位；首次赋值延后一轮，后续更新直接同步。
                 var syncExternalValue = function (value) {
+                    // 重新展开新建任务选项时，保留尚未通过校验的输入及错误提示。
+                    if (angular.isDefined(scope.option.invalidInput)) {
+                        scope.changeValue(scope.option.invalidInput, false);
+                        return;
+                    }
                     var displayValue = getHumanReadableValue(value);
 
                     if (!externalValueInitialized) {

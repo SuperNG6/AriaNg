@@ -4,18 +4,15 @@
     angular.module('ariaNg').controller('Aria2SettingsController', ['$rootScope', '$scope', '$location', 'ariaNgConstants', 'ariaNgCommonService', 'aria2SettingService', function ($rootScope, $scope, $location, ariaNgConstants, ariaNgCommonService, aria2SettingService) {
         var location = $location.path().substring($location.path().lastIndexOf('/') + 1);
 
+        var keys = aria2SettingService.getAvailableGlobalOptionsKeys(location);
+        if (!keys) {
+            ariaNgCommonService.showError('Type is illegal!');
+            return;
+        }
+
         $scope.context = {
-            availableOptions: (function (type) {
-                var keys = aria2SettingService.getAvailableGlobalOptionsKeys(type);
-
-                if (!keys) {
-                    ariaNgCommonService.showError('Type is illegal!');
-                    return;
-                }
-
-                return aria2SettingService.getSpecifiedOptions(keys);
-            })(location),
-            globalOptions: []
+            availableOptions: [],
+            globalOptions: {}
         };
 
         $scope.setGlobalOption = function (key, value, optionStatus) {
@@ -32,6 +29,7 @@
             return aria2SettingService.getGlobalOption(function (response) {
                 if (response.success) {
                     $scope.context.globalOptions = response.data;
+                    $scope.context.availableOptions = aria2SettingService.getSpecifiedOptions(keys, { values: response.data });
                 }
             });
         })();

@@ -347,6 +347,31 @@ let browser;
     const pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await setOptions(page, {});
+    const core = await rpc(A, 'aria2.getGlobalOption');
+    if ('bt-remove-unselected-file-immediately' in core) {
+        await scenario('enhanced core settings round-trip through AriaNg', async () => {
+            const field = (key, type) => page.locator('[data-option-key="' + key + '"] ' + type);
+            for (const [route, key, input, expected] of [
+                ['http-ftp-sftp', 'max-connection-per-server', '32', '32'],
+                ['advanced', 'piece-length', '256K', '262144']
+            ]) {
+                await open(page, '/settings/aria2/' + route);
+                await field(key, 'input').fill(input);
+                await waitFor(async () => (await rpc(A, 'aria2.getGlobalOption'))[key] === expected, 10000, key);
+            }
+            await open(page, '/settings/aria2/bt');
+            // 后续做种场景专门验证完成时删除，因此最后切到该模式。
+            for (const mode of ['immediate', 'keep-files', 'on-completion']) {
+                await field('bt-cleanup-mode', 'select').selectOption('string:' + mode);
+                await waitFor(async () => {
+                    const current = await rpc(A, 'aria2.getGlobalOption');
+                    return current['bt-remove-unselected-file'] === String(mode === 'on-completion') &&
+                        current['bt-remove-unselected-file-immediately'] === String(mode === 'immediate');
+                }, 10000, mode);
+            }
+            return {cleanup: 'on-completion'};
+        });
+    }
     const filtered = (torrent) => (file) => file.size >= MiB ? 'ok' : 'absent';
 
     await scenario('local .torrent + Download Now: only large files are downloaded, small files absent', async () => {
@@ -451,7 +476,7 @@ let browser;
     });
 
     await scenario('magnet for an InfoHash already downloading keeps manual exclusions and the task state', async () => {
-        const existing = await rpc(A, 'aria2.addTorrent', [t7.torrent.toString('base64'), [], {'select-file': '1,3,4'}]);
+        const existing = await rpc(A, 'aria2.addTorrent', [t7.torrent.toString('base64'), [], {'select-file': '1,3,4', 'bt-remove-unselected-file': 'false'}]);
         await waitFor(async () => Number((await rpc(A, 'aria2.tellStatus', [existing, ['completedLength']])).completedLength) > 0,
             30000, 'existing task to start downloading');
         await submitLinks(page, t7.magnet, false);

@@ -1179,6 +1179,25 @@ test('follows metadata child, filters mixed files, enables cleanup, and starts D
     assert.strictEqual(context.getSavedQueue().length, 0);
 });
 
+test('enhanced core filters without changing keep or immediate cleanup to completion deletion', function () {
+    for (const immediate of ['false', 'true']) {
+        const context = loadFilterService({
+            tasks: {root: {gid: 'root', status: 'paused', bittorrent: {mode: 'multi'}, files: [
+                {index: '1', length: '1024', selected: 'true'},
+                {index: '2', length: '209715200', selected: 'true'}
+            ]}},
+            taskOptions: {'bt-remove-unselected-file': 'false', 'bt-remove-unselected-file-immediately': immediate}
+        });
+        context.service.enqueue('root', {thresholdBytes: 104857600, startAfterFilter: true, sourceType: 'torrent'});
+        context.service.start();
+        context.tickUntilIdle();
+        assert.deepStrictEqual(context.changedOptions, [{
+            gid: 'root', options: {'select-file': '2', 'bt-remove-unselected-file': 'false'}
+        }]);
+        assert.deepStrictEqual(context.startedGids, ['root']);
+    }
+});
+
 test('does not mistake an active magnet metadata file for the final BT task', function () {
     const context = loadFilterService({tasks: {
         root: {gid: 'root', status: 'active', bittorrent: {}, files: [
@@ -3070,6 +3089,24 @@ test('does not report filtered when aria2 returns OK without applying select-fil
     assert.strictEqual(context.service.getBulkStatus().filtered, 0);
     assert.strictEqual(context.service.getBulkStatus().type, 'running');
     assert.strictEqual(context.getSavedBulkProgresses()[0].current.stage, 'applying');
+});
+
+test('bulk filtering honors the enhanced core keep-files mode', function () {
+    const task = createActiveBtPayload('keep', [
+        {index: '1', length: '20', selected: 'true'},
+        {index: '2', length: '200', selected: 'true'}
+    ]);
+    const context = loadFilterService({
+        tasks: {keep: task},
+        taskOptions: {keep: {'bt-remove-unselected-file': 'false', 'bt-remove-unselected-file-immediately': 'false'}}
+    });
+    context.service.enqueueBulk(['keep'], 100);
+    context.service.start();
+    context.tickMany(6);
+    assert.deepStrictEqual(context.changedOptions, [{gid: 'keep', options: {
+        'select-file': '2', 'bt-remove-unselected-file': 'false'
+    }}]);
+    assert.strictEqual(context.service.getBulkStatus().filtered, 1);
 });
 
 test('reports a directly converged bulk task only after a stable readback', function () {

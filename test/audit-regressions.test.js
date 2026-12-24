@@ -294,6 +294,29 @@ test('blank required options are dropped for every add request while optional bl
     assert.deepStrictEqual(requests[1].requestBody.params[2], {dir: '/data'});
 });
 
+test('core-specific options follow the connected RPC and task lifecycle', function () {
+    const deps = {};
+    const module = {constant(key, value) { deps[key] = value; return module; }};
+    vm.runInNewContext(read('src/scripts/config/aria2Options.js'), {angular: {module: () => module}});
+    const service = loadFactory('src/scripts/services/aria2SettingService.js', deps);
+    const values = {'bt-remove-unselected-file-immediately': 'true', 'bt-tracker-proxy-remote-dns': 'true',
+        'retry-on-403': 'false'};
+    const get = (options, key) => options.find((item) => item.key === key);
+    const keys = service.getNewTaskOptionKeys();
+    const create = service.getSpecifiedOptions(keys, {values, creating: true});
+    assert.strictEqual(get(create, 'max-connection-per-server').max, 2147483647);
+    assert(get(create, 'bt-cleanup-mode'));
+    assert(!get(create, 'bt-tracker-proxy').readonly);
+    const old = service.getSpecifiedOptions(keys, {values: {}});
+    assert.strictEqual(get(old, 'max-connection-per-server').max, 16);
+    assert(!get(old, 'bt-tracker-proxy') && !get(old, 'retry-on-403'));
+    assert(get(old, 'bt-remove-unselected-file'));
+    const existing = service.getSpecifiedOptions(service.getAvailableTaskOptionKeys('active', true), {values, task: true});
+    assert(get(existing, 'bt-remove-unselected-file-immediately').readonly);
+    assert(!get(existing, 'bt-remove-unselected-file'));
+    assert(get(existing, 'bt-tracker-proxy').readonly);
+});
+
 function loadHistoryService() {
     const storage = {};
     return {storage, service: loadFactory('src/scripts/services/aria2SettingService.js', {

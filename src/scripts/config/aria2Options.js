@@ -366,6 +366,59 @@
         'bt-prioritize-piece': {
             type: 'string'
         },
+        'retry-on-400': {
+            type: 'boolean',
+            defaultValue: 'false',
+            required: true,
+            capability: 'retry-on-400'
+        },
+        'retry-on-403': {
+            type: 'boolean',
+            defaultValue: 'false',
+            required: true,
+            capability: 'retry-on-403'
+        },
+        'retry-on-406': {
+            type: 'boolean',
+            defaultValue: 'false',
+            required: true,
+            capability: 'retry-on-406'
+        },
+        'retry-on-unknown': {
+            type: 'boolean',
+            defaultValue: 'false',
+            required: true,
+            capability: 'retry-on-unknown'
+        },
+        'http-want-digest': {
+            type: 'boolean',
+            defaultValue: 'false',
+            required: true,
+            capability: 'http-want-digest'
+        },
+        'bt-tracker-proxy': {
+            type: 'string',
+            pattern: '^socks5://(\\[[0-9a-fA-F:]+\\]|[a-zA-Z0-9._-]+):[0-9]{1,5}$',
+            capability: 'bt-tracker-proxy-remote-dns'
+        },
+        'bt-tracker-proxy-remote-dns': {
+            type: 'boolean',
+            defaultValue: 'true',
+            required: true,
+            capability: 'bt-tracker-proxy-remote-dns'
+        },
+        'bt-tracker-proxy-udp': {
+            type: 'boolean',
+            defaultValue: 'true',
+            required: true,
+            capability: 'bt-tracker-proxy-remote-dns'
+        },
+        'bt-remove-unselected-file-immediately': {
+            type: 'boolean',
+            defaultValue: 'false',
+            required: true,
+            capability: 'bt-remove-unselected-file-immediately'
+        },
         'bt-remove-unselected-file': {
             type: 'boolean',
             defaultValue: 'false',
@@ -861,7 +914,8 @@
             'check-certificate', 'http-accept-gzip', 'http-auth-challenge', 'http-no-cache', 'http-user',
             'http-passwd', 'http-proxy', 'http-proxy-user', 'http-proxy-passwd', 'https-proxy', 'https-proxy-user',
             'https-proxy-passwd', 'referer', 'enable-http-keep-alive', 'enable-http-pipelining', 'header',
-            'save-cookies', 'use-head', 'user-agent'
+            'save-cookies', 'use-head', 'user-agent', 'http-want-digest',
+            'retry-on-400', 'retry-on-403', 'retry-on-406', 'retry-on-unknown'
         ],
         ftpSFtpOptions: [
             'ftp-user', 'ftp-passwd', 'ftp-pasv', 'ftp-proxy', 'ftp-proxy-user', 'ftp-proxy-passwd',
@@ -871,6 +925,7 @@
             'bt-detach-seed-only', 'bt-enable-hook-after-hash-check', 'bt-enable-lpd', 'bt-exclude-tracker',
             'bt-external-ip', 'bt-force-encryption', 'bt-hash-check-seed', 'bt-load-saved-metadata', 'bt-max-open-files', 'bt-max-peers',
             'bt-metadata-only', 'bt-min-crypto-level', 'bt-prioritize-piece', 'bt-remove-unselected-file',
+            'bt-tracker-proxy', 'bt-tracker-proxy-remote-dns', 'bt-tracker-proxy-udp',
             'bt-require-crypto', 'bt-request-peer-speed-limit', 'bt-save-metadata', 'bt-seed-unverified',
             'bt-stop-timeout', 'bt-tracker', 'bt-tracker-connect-timeout', 'bt-tracker-interval', 'bt-tracker-timeout',
             'dht-file-path', 'dht-file-path6', 'dht-listen-port', 'dht-message-timeout', 'enable-dht', 'enable-dht6',
@@ -950,6 +1005,36 @@
                 canUpdate: 'new|waiting|paused'
             },
             {
+                key: 'retry-on-400',
+                category: 'http',
+                canUpdate: 'new|waiting|paused'
+            },
+            {
+                key: 'retry-on-403',
+                category: 'http',
+                canUpdate: 'new|waiting|paused'
+            },
+            {
+                key: 'retry-on-406',
+                category: 'http',
+                canUpdate: 'new|waiting|paused'
+            },
+            {
+                key: 'retry-on-unknown',
+                category: 'http',
+                canUpdate: 'new|waiting|paused'
+            },
+            {
+                key: 'http-want-digest',
+                category: 'http',
+                canUpdate: 'new|waiting|paused'
+            },
+            {
+                key: 'piece-length',
+                category: 'http',
+                canUpdate: 'new'
+            },
+            {
                 key: 'lowest-speed-limit',
                 category: 'http',
                 canUpdate: 'new|waiting|paused'
@@ -1014,6 +1099,21 @@
             {
                 key: 'bt-remove-unselected-file',
                 category: 'bittorrent'
+            },
+            {
+                key: 'bt-tracker-proxy',
+                category: 'bittorrent',
+                canUpdate: 'new'
+            },
+            {
+                key: 'bt-tracker-proxy-remote-dns',
+                category: 'bittorrent',
+                canUpdate: 'new'
+            },
+            {
+                key: 'bt-tracker-proxy-udp',
+                category: 'bittorrent',
+                canUpdate: 'new'
             },
             {
                 key: 'bt-stop-timeout',

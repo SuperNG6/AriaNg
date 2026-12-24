@@ -1088,8 +1088,9 @@
                 job.selectedIndexes = job.selectedIndexes || plan.selectedIndexes;
                 job.allIndexes = job.allIndexes || plan.allIndexes;
 
-                var targetRemoveUnselectedFile = job.preserveExistingSelection &&
-                    plan.allIndexes.length < getRealFiles(task.files).length ?
+                // 增强核心的清理由用户选择。过滤器只改文件选择，不将“保留”改为完成后删除。
+                var targetRemoveUnselectedFile = typeof currentOptions['bt-remove-unselected-file-immediately'] !== 'undefined' ||
+                    (job.preserveExistingSelection && plan.allIndexes.length < getRealFiles(task.files).length) ?
                     job.originalRemoveUnselectedFile : 'true';
                 if (job.stage === 'applying-filter' && hasStableAutomaticSelection(job, task,
                     job.selectedIndexes, targetRemoveUnselectedFile, currentOptions)) {
@@ -1740,7 +1741,8 @@
             current.originalSelectedIndexes = plan.originalSelectedIndexes;
             current.targetSelectedIndexes = plan.targetSelectedIndexes;
             current.originalRemoveUnselectedFile = originalCleanup;
-            current.targetRemoveUnselectedFile = plan.originalSelectedIndexes.length === plan.allIndexes.length ?
+            current.targetRemoveUnselectedFile = typeof options['bt-remove-unselected-file-immediately'] === 'undefined' &&
+                plan.originalSelectedIndexes.length === plan.allIndexes.length ?
                 'true' : originalCleanup;
             current.filteredFileCount = plan.filteredFileCount;
             current.pauseOwned = false;

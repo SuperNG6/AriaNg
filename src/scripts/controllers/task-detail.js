@@ -49,7 +49,9 @@
             var keys = aria2SettingService.getAvailableTaskOptionKeys(status, isBittorrent);
 
             return aria2SettingService.getSpecifiedOptions(keys, {
-                disableRequired: true
+                disableRequired: true,
+                task: true,
+                values: $scope.context.options
             });
         };
 
@@ -676,6 +678,7 @@
             $rootScope.loadPromise = aria2TaskService.getTaskOptions(task.gid, function (response) {
                 if (response.success) {
                     $scope.context.options = response.data;
+                    $scope.context.availableOptions = getAvailableOptions(task.status, !!task.bittorrent);
                 }
             });
         };
