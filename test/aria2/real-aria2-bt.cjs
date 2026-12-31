@@ -343,11 +343,13 @@ let browser;
     await seed(t7, '100K');
 
     browser = await chromium.launch({headless: true});
-    const page = await (await browser.newContext({viewport: {width: 1280, height: 900}})).newPage();
+    const context = await browser.newContext({viewport: {width: 1280, height: 900}});
     const pageErrors = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    context.on('page', (tab) => tab.on('pageerror', (error) => pageErrors.push(error.message)));
+    let page = await context.newPage();
     await setOptions(page, {});
     const core = await rpc(A, 'aria2.getGlobalOption');
+    const native = (await rpc(A, 'aria2.getVersion')).enabledFeatures.includes('BitTorrent File Filter');
     if ('bt-remove-unselected-file-immediately' in core) {
         await scenario('enhanced core settings round-trip through AriaNg', async () => {
             const field = (key, type) => page.locator('[data-option-key="' + key + '"] ' + type);
@@ -443,7 +445,31 @@ let browser;
         }, null, {timeout: 20000});
         const preview = (await page.innerText('.bulk-bt-filter-state')).trim();
         await page.click('.bulk-bt-filter-controls button.btn-primary');
+        // 原生批次以核心受理为界。关掉唯一页面，再由独立 RPC 验证实际选择和磁盘。
+        const accepted = native && page.waitForResponse((response) => {
+            const request = response.request();
+            if (request.method() !== 'POST' || !request.url().endsWith('/jsonrpc')) {
+                return false;
+            }
+            const body = request.postDataJSON();
+            return body.method === 'system.multicall' && body.params[0].some((item) =>
+                item.methodName === 'aria2.changeOption' && item.params.includes(gid) &&
+                item.params.some((opt) => opt && opt['bt-min-file-size'] === '1MB'));
+        });
         await page.click('.sweet-alert.visible button.confirm');
+        if (native) {
+            assert.deepStrictEqual((await (await accepted).json()).result, [['OK']]);
+            await page.close();
+            try {
+                await waitComplete(gid, 150000);
+                const readback = await selection(gid);
+                assert.deepStrictEqual(readback.selected, t5.largeIndexes);
+                assert.strictEqual(readback.removeUnselected, 'true');
+                return {preview, readback, disk: expectDisk(t5, filtered(t5))};
+            } finally {
+                page = await context.newPage();
+            }
+        }
         const status = await page.waitForFunction(() => {
             const bulk = angular.element(document.body).injector().get('ariaNgBtFileFilterService').getBulkStatus();
             return bulk.type === 'complete' ? {filtered: bulk.filtered, skipped: bulk.skipped, failed: bulk.failed, filteredFiles: bulk.filteredFiles} : null;
@@ -456,9 +482,31 @@ let browser;
         return {preview, stages: await stagesSeen(page), status, readback, disk: expectDisk(t5, filtered(t5))};
     });
 
-    await scenario('page closed before metadata arrives: filtering resumes after reopening', async () => {
+    await scenario(native ? 'magnet completes with the page closed before metadata arrives' :
+        'page closed before metadata arrives: filtering resumes after reopening', async () => {
         await setOptions(page, {showFileListInTaskListPage: false});
         await submitLinks(page, t6.magnet, false);
+        if (native) {
+            const root = await waitFor(async () => (await allTasks(A)).find((task) =>
+                task.infoHash === t6.infoHash && task.status === 'active'), 15000, 'magnet metadata root');
+            const opt = await rpc(A, 'aria2.getOption', [root.gid]);
+            assert.strictEqual(opt['bt-min-file-size'], '1MB');
+            assert.strictEqual(opt['pause-metadata'], 'false');
+            assert.strictEqual(await page.evaluate(() => angular.element(document.body).injector()
+                .get('ariaNgBtFileFilterService').getJobs().length), 0);
+            await page.close();
+            try {
+                await seed(t6);
+                const child = await payloadTask(t6, 30000);
+                assert.strictEqual(child.following, root.gid);
+                await waitComplete(child.gid);
+                const whileClosed = await selection(child.gid);
+                assert.deepStrictEqual(whileClosed.selected, t6.largeIndexes);
+                return {whileClosed, disk: expectDisk(t6, filtered(t6))};
+            } finally {
+                page = await context.newPage();
+            }
+        }
         await page.waitForFunction(() => angular.element(document.body).injector().get('ariaNgBtFileFilterService').getJobs().length > 0);
         await page.goto(PAGE + '/qa-blank');
         await seed(t6);
@@ -480,11 +528,17 @@ let browser;
         await waitFor(async () => Number((await rpc(A, 'aria2.tellStatus', [existing, ['completedLength']])).completedLength) > 0,
             30000, 'existing task to start downloading');
         await submitLinks(page, t7.magnet, false);
-        await page.waitForFunction(() => angular.element(document.body).injector().get('ariaNgBtFileFilterService').getJobs().length > 0);
-        await waitFilterIdle(page, 40000);
-        await sleep(2000);
+        if (native) {
+            await waitFor(async () => (await allTasks(A)).some((task) =>
+                task.infoHash === t7.infoHash && task.gid !== existing && task.errorCode === '12'),
+            15000, 'duplicate InfoHash rejection');
+        } else {
+            await page.waitForFunction(() => angular.element(document.body).injector().get('ariaNgBtFileFilterService').getJobs().length > 0);
+            await waitFilterIdle(page, 40000);
+            await sleep(2000);
+        }
         const readback = await selection(existing);
-        assert.deepStrictEqual(readback.selected, [1], 'only the selected large file remains; manual exclusion kept');
+        assert.deepStrictEqual(readback.selected, native ? [1, 3, 4] : [1], 'manual exclusions kept');
         assert.strictEqual(readback.removeUnselected, 'false', 'cleanup unchanged because the user had excluded a file');
         assert.strictEqual(readback.status, 'active', 'existing task is neither paused nor restarted by the filter');
         const roots = (await allTasks(A)).filter((task) => task.infoHash === t7.infoHash && task.gid !== existing)
