@@ -35,14 +35,19 @@ const tasks = [
         {index:'2',path:'/mock/QA/large.bin',length:'200000000',completedLength:'0',selected:'true',uris:[]}
     ]}
 ];
+let nativeFilter = false;
+const nativeBatches = [];
 function rpc(method, params = []) {
     report.rpcMethods[method] = (report.rpcMethods[method] || 0) + 1;
-    if(method==='system.multicall') return params[0].map(call => [rpc(call.methodName, call.params)]);
+    if(method==='system.multicall') {
+        if(nativeFilter) nativeBatches.push(params[0]);
+        return params[0].map(call => [rpc(call.methodName, call.params)]);
+    }
     if(method==='aria2.addUri') return '0000000000000010';
     if(method==='aria2.getGlobalStat') return {downloadSpeed:'0',uploadSpeed:'0',numActive:'3',numWaiting:'0',numStopped:'0',numStoppedTotal:'0'};
-    if(method==='aria2.getVersion') return {version:'1.37.0',enabledFeatures:['BitTorrent']};
+    if(method==='aria2.getVersion') return {version:'1.37.0',enabledFeatures:nativeFilter?['BitTorrent','BitTorrent File Filter']:['BitTorrent']};
     if(method==='aria2.getSessionInfo') return {sessionId:'mock-session'};
-    if(method==='aria2.getGlobalOption') return {dir:'/mock','max-concurrent-downloads':'5'};
+    if(method==='aria2.getGlobalOption') return {dir:'/mock','max-concurrent-downloads':'5', 'bt-min-file-size':'20MB'};
     if(method==='aria2.tellActive') return tasks;
     if(method==='aria2.tellWaiting'||method==='aria2.tellStopped'||method==='aria2.getPeers') return [];
     if(method==='aria2.tellStatus') return tasks.find(task => task.gid===params[0]);
@@ -197,6 +202,38 @@ async function injector(page, fn, arg) {
         }
         if(mode==='bundle') assert.strictEqual(languageRequests.length,0,'bundle fetched external language files');
         else {assert(languageRequests.some(url=>url.includes('zh_Hans.txt')));assert(languageRequests.some(url=>url.includes('fr_FR.txt')));}
+        // 模拟将同一地址升级到支持原生过滤的核心，清空本测试生成的旧队列后重载。
+        if(mode==='bundle') await context.setOffline(false);
+        await page.evaluate(()=>localStorage.clear());
+        nativeFilter=true;
+        nativeBatches.length=0;
+        const priorProbes=report.rpcMethods['aria2.getVersion'];
+        await page.reload();
+        await page.locator('.bt-filter-hint').getByText(/20MB/).waitFor();
+        await page.screenshot({path:path.join(output,mode+'-'+theme+'-375-default.png'),fullPage:true});
+        await page.check('.bt-file-filter-toggle input');
+        await page.locator('.bt-filter-hint').getByText(/close this page/).waitFor();
+        await page.fill('.bt-file-filter-size','10');
+        await page.fill('textarea[name="urls"]','https://example.invalid/sample.torrent?token=1\nhttps://example.invalid/plain');
+        await page.click('form[name="newTaskForm"] button[type="submit"]');
+        await page.waitForSelector('.bulk-bt-filter-controls button:enabled');
+        assert.strictEqual(nativeBatches.length,1);
+        const [remote,ordinary]=nativeBatches[0];
+        assert.strictEqual(remote.params[1]['bt-min-file-size'],'10MB');
+        assert.strictEqual(remote.params[1]['pause-metadata'],'false');
+        assert.strictEqual(ordinary.params[1]['bt-min-file-size'],undefined);
+        assert.deepStrictEqual(await injector(page,inject=>inject.get('ariaNgBtFileFilterService').getJobs()),[]);
+        await page.click('.bulk-bt-filter-controls button');
+        await page.click('.sweet-alert.visible button.confirm');
+        await page.locator('.bulk-bt-filter-state').getByText(/1 accepted/).waitFor();
+        assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+1);
+        assert.strictEqual(nativeBatches.length,2);
+        assert.deepStrictEqual(nativeBatches[1],[{methodName:'aria2.changeOption',params:[bulkGid,{'bt-min-file-size':'10MB'}]}]);
+        assert.strictEqual(await page.locator('.bt-filter-badge').count(),0);
+        assert.strictEqual(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+        await page.screenshot({path:path.join(output,mode+'-'+theme+'-375-accepted.png'),fullPage:true});
+        report.cases.push(theme+': native default hint, mixed submission, one accepted bulk RPC, no browser jobs');
+        nativeFilter=false;
         await context.close();
     }
     assert.deepStrictEqual(report.errors,[]);
