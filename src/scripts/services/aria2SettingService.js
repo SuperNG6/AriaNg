@@ -2,6 +2,10 @@
     'use strict';
 
     angular.module('ariaNg').factory('aria2SettingService', ['ariaNgConstants', 'aria2AllOptions', 'aria2GlobalAvailableOptions', 'aria2QuickSettingsAvailableOptions', 'aria2TaskAvailableOptions', 'aria2RpcService', 'ariaNgLogService', 'ariaNgStorageService', function (ariaNgConstants, aria2AllOptions, aria2GlobalAvailableOptions, aria2QuickSettingsAvailableOptions, aria2TaskAvailableOptions, aria2RpcService, ariaNgLogService, ariaNgStorageService) {
+        // RPC 地址在页面加载时固定，切换连接会重载页面。成功探测仅在本连接内复用。
+        var btFilterSupport = null;
+        var btFilterCallbacks = [];
+
         var processStatResult = function (stat) {
             if (!stat) {
                 return stat;
@@ -292,6 +296,29 @@
                         callback(response);
                     }
                 });
+            },
+            // 只认当前 RPC 的精确能力标识。版本号和全局阈值都不能证明核心支持原生过滤。
+            getBtFileFilterSupport: function (callback) {
+                if (btFilterSupport) {
+                    callback(btFilterSupport);
+                    return;
+                }
+                // 新建页刚打开时用户就可能提交，复用在途请求；失败不缓存，允许下次重试。
+                btFilterCallbacks.push(callback);
+                if (btFilterCallbacks.length > 1) {
+                    return;
+                }
+                return this.getAria2Status(function (response) {
+                    var features = response.data && response.data.enabledFeatures;
+                    if (response.success && Array.isArray(features) && features.every(function (feature) {
+                        return typeof feature === 'string';
+                    })) {
+                        btFilterSupport = {native: features.indexOf('BitTorrent File Filter') >= 0};
+                    }
+                    btFilterCallbacks.splice(0).forEach(function (notify) {
+                        notify(btFilterSupport);
+                    });
+                }, true);
             },
             setGlobalOption: function (key, value, callback, silent) {
                 var data = {};

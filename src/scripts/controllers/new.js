@@ -44,7 +44,7 @@
             return options;
         };
 
-        // 每个 URL 使用独立选项副本；元数据必须先运行，pause-metadata 只让后续 BT 内容停下来等待过滤。
+        // 每个 URL 使用独立选项副本；元数据必须先运行，pause-metadata 只控制后续 BT 内容。
         var getDownloadTasksByLinks = function (options, pauseOnAdded, filterIntent) {
             var urls = ariaNgCommonService.parseUrlsFromOriginInput($scope.context.urls);
             var tasks = [];
@@ -65,7 +65,6 @@
                 };
 
                 if (filterIntent && filterIntent.enabled && ariaNgBtFileFilterService.isBtMetadataUrl(url)) {
-                    task.options['pause-metadata'] = 'true';
                     task.options.pause = 'false';
                     task.pauseOnAdded = false;
                     task.btFileFilterCandidate = true;
@@ -78,39 +77,6 @@
             }
 
             return tasks;
-        };
-
-        var downloadByLinks = function (pauseOnAdded, filterIntent, responseCallback) {
-            var options = getSubmissionOptions();
-            var tasks = getDownloadTasksByLinks(options, pauseOnAdded, filterIntent);
-
-            saveDownloadPath(options);
-
-            return aria2TaskService.newUriTasks(tasks, pauseOnAdded, responseCallback);
-        };
-
-        var downloadByTorrent = function (pauseOnAdded, responseCallback) {
-            var options = getSubmissionOptions();
-
-            var task = {
-                content: $scope.context.uploadFile.base64Content,
-                options: options
-            };
-
-            saveDownloadPath(task.options);
-
-            return aria2TaskService.newTorrentTask(task, pauseOnAdded, responseCallback);
-        };
-
-        var downloadByMetalink = function (pauseOnAdded, responseCallback) {
-            var task = {
-                content: $scope.context.uploadFile.base64Content,
-                options: getSubmissionOptions()
-            };
-
-            saveDownloadPath(task.options);
-
-            return aria2TaskService.newMetalinkTask(task, pauseOnAdded, responseCallback);
         };
 
         $scope.context = {
@@ -167,13 +133,15 @@
             }
         };
 
-        $scope.loadDefaultOption = function () {
-            if ($scope.context.globalOptions) {
+        $scope.loadDefaultOption = function (silent) {
+            if ($scope.context.globalOptions || $scope.context.loadingOptions) {
                 return;
             }
 
-            $rootScope.loadPromise = aria2SettingService.getGlobalOption(function (response) {
-                if (response.success) {
+            $scope.context.loadingOptions = true;
+            var request = aria2SettingService.getGlobalOption(function (response) {
+                $scope.context.loadingOptions = false;
+                if (response.success && response.data) {
                     $scope.context.globalOptions = response.data;
                     $scope.context.availableOptions = aria2SettingService.getSpecifiedOptions(aria2SettingService.getNewTaskOptionKeys(), {
                         disableRequired: true,
@@ -181,8 +149,19 @@
                         values: response.data
                     });
                 }
-            });
+            }, silent);
+            if (!silent) {
+                $rootScope.loadPromise = request;
+            }
         };
+
+        // 复用选项页的全局值提示服务器默认阈值；它不会覆盖用户输入，也不影响提交。
+        aria2SettingService.getBtFileFilterSupport(function (support) {
+            $scope.context.btFilterSupport = support;
+            if (support && support.native) {
+                $scope.loadDefaultOption(true);
+            }
+        });
 
         $scope.openTorrent = function () {
             ariaNgFileService.openFileContent({
@@ -224,7 +203,7 @@
         };
 
         $scope.isNewTaskValid = function () {
-            if (hasInvalidOption()) {
+            if ($scope.context.submitting || hasInvalidOption()) {
                 return false;
             }
 
@@ -241,19 +220,28 @@
         };
 
         $scope.startDownload = function (pauseOnAdded) {
-            if (hasInvalidOption()) {
+            if (!$scope.isNewTaskValid()) {
                 return;
             }
             // 捕获提交瞬间的类型、阈值和启动意图；用户在 RPC 返回前修改表单，不能改变已提交任务的处理方式。
             var requestedPauseOnAdded = !!pauseOnAdded;
             var filterIntent = angular.copy($scope.getBtFileFilterIntent());
             var submissionTaskType = $scope.context.taskType;
+            var options = getSubmissionOptions();
+            var tasks = submissionTaskType === 'urls' ? getDownloadTasksByLinks(options, requestedPauseOnAdded, filterIntent) : [];
+            var upload = $scope.context.uploadFile && {content: $scope.context.uploadFile.base64Content, options: options};
+            var needsFilter = filterIntent.enabled && (submissionTaskType === 'torrent' || tasks.some(function (task) {
+                return task.btFileFilterCandidate;
+            }));
+            var useBrowserQueue = false;
+            $scope.context.submitting = true;
             var responseCallback = function (response) {
+                $scope.context.submitting = false;
                 if (!response.hasSuccess && !response.success) {
                     return;
                 }
 
-                if (filterIntent.enabled) {
+                if (useBrowserQueue) {
                     if (response.results) {
                         for (var i = 0; i < response.results.length; i++) {
                             var result = response.results[i];
@@ -301,12 +289,40 @@
                 }
             };
 
-            if (submissionTaskType === 'urls') {
-                $rootScope.loadPromise = downloadByLinks(pauseOnAdded, filterIntent, responseCallback);
-            } else if (submissionTaskType === 'torrent') {
-                $rootScope.loadPromise = downloadByTorrent(filterIntent.enabled ? true : pauseOnAdded, responseCallback);
-            } else if (submissionTaskType === 'metalink') {
-                $rootScope.loadPromise = downloadByMetalink(pauseOnAdded, responseCallback);
+            var submit = function (support) {
+                if (needsFilter && !support) {
+                    $scope.context.submitting = false;
+                    ariaNgCommonService.showError('format.bt-file-filter.probe-failed');
+                    return;
+                }
+
+                var nativeOptions = needsFilter && support.native && ariaNgBtFileFilterService.getNativeOptions(filterIntent.thresholdBytes);
+                useBrowserQueue = needsFilter && !support.native;
+                saveDownloadPath(options);
+                if (submissionTaskType === 'urls') {
+                    tasks.forEach(function (task) {
+                        if (task.btFileFilterCandidate) {
+                            task.options['pause-metadata'] = String(useBrowserQueue || requestedPauseOnAdded);
+                            if (nativeOptions) {
+                                angular.extend(task.options, nativeOptions);
+                            }
+                        }
+                    });
+                    $rootScope.loadPromise = aria2TaskService.newUriTasks(tasks, requestedPauseOnAdded, responseCallback);
+                } else if (submissionTaskType === 'torrent') {
+                    if (nativeOptions) {
+                        angular.extend(options, nativeOptions);
+                    }
+                    $rootScope.loadPromise = aria2TaskService.newTorrentTask(upload, useBrowserQueue || requestedPauseOnAdded, responseCallback);
+                } else if (submissionTaskType === 'metalink') {
+                    $rootScope.loadPromise = aria2TaskService.newMetalinkTask(upload, requestedPauseOnAdded, responseCallback);
+                }
+            };
+
+            if (needsFilter) {
+                aria2SettingService.getBtFileFilterSupport(submit);
+            } else {
+                submit();
             }
         };
 

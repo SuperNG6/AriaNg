@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    angular.module('ariaNg').controller('DownloadListController', ['$rootScope', '$scope', '$window', '$location', '$route', '$interval', '$timeout', 'dragulaService', 'aria2RpcErrors', 'ariaNgCommonService', 'ariaNgSettingService', 'ariaNgBtFileFilterService', 'aria2TaskService', function ($rootScope, $scope, $window, $location, $route, $interval, $timeout, dragulaService, aria2RpcErrors, ariaNgCommonService, ariaNgSettingService, ariaNgBtFileFilterService, aria2TaskService) {
+    angular.module('ariaNg').controller('DownloadListController', ['$rootScope', '$scope', '$window', '$location', '$route', '$interval', '$timeout', 'dragulaService', 'aria2RpcErrors', 'ariaNgCommonService', 'ariaNgSettingService', 'ariaNgBtFileFilterService', 'aria2TaskService', 'aria2SettingService', function ($rootScope, $scope, $window, $location, $route, $interval, $timeout, dragulaService, aria2RpcErrors, ariaNgCommonService, ariaNgSettingService, ariaNgBtFileFilterService, aria2TaskService, aria2SettingService) {
         var location = $location.path().substring(1);
         var downloadTaskRefreshPromise = null;
         var pauseDownloadTaskRefresh = false;
@@ -95,26 +95,35 @@
         };
 
         $scope.startBulkBtFileFilter = function () {
-            if (!$scope.isBulkBtFileFilterValid() || $scope.bulkBtFilterStatus.type !== 'idle' ||
+            if ($scope.bulkBtFilterContext.checking || !$scope.isBulkBtFileFilterValid() || $scope.bulkBtFilterStatus.type !== 'idle' ||
                 $scope.bulkBtFilterPreview.analyzing || $scope.bulkBtFilterPreview.taskCount < 1) {
                 return;
             }
 
-            var thresholdBytes = Number($scope.bulkBtFilterContext.minSizeMb) * megabyte;
+            var threshold = Number($scope.bulkBtFilterContext.minSizeMb);
             var gids = $scope.bulkBtFilterPreview.gids.slice();
-            ariaNgCommonService.confirm('format.bt-file-filter.bulk.confirm-title',
-                'format.bt-file-filter.bulk.confirm-text', 'warning', function () {
-                    if (!ariaNgBtFileFilterService.enqueueBulk(gids, thresholdBytes)) {
-                        ariaNgCommonService.showError('format.bt-file-filter.bulk.enqueue-failed');
-                    }
-                }, false, {
-                    multilineText: true,
-                    textParams: {
-                        count: gids.length,
-                        files: $scope.bulkBtFilterPreview.fileCount,
-                        threshold: $scope.bulkBtFilterContext.minSizeMb
-                    }
-                });
+            var files = $scope.bulkBtFilterPreview.fileCount;
+            $scope.bulkBtFilterContext.checking = true;
+            aria2SettingService.getBtFileFilterSupport(function (support) {
+                $scope.bulkBtFilterContext.checking = false;
+                if (controllerDestroyed) {
+                    return;
+                }
+                if (!support) {
+                    ariaNgCommonService.showError('format.bt-file-filter.probe-failed');
+                    return;
+                }
+                ariaNgCommonService.confirm('format.bt-file-filter.bulk.confirm-title',
+                    support.native ? 'format.bt-file-filter.bulk.native-confirm' : 'format.bt-file-filter.bulk.confirm-text',
+                    'warning', function () {
+                        if (!controllerDestroyed && !ariaNgBtFileFilterService.enqueueBulk(gids, threshold * megabyte, support.native, $rootScope.taskContext.list)) {
+                            ariaNgCommonService.showError('format.bt-file-filter.bulk.enqueue-failed');
+                        }
+                    }, false, {
+                        multilineText: true,
+                        textParams: {count: gids.length, files: files, threshold: threshold}
+                    });
+            });
         };
 
         var getCollapsedFileDirs = function (task) {

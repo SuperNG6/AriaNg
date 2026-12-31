@@ -2,8 +2,8 @@
     'use strict';
 
     angular.module('ariaNg').factory('ariaNgBtFileFilterService', ['$interval', '$timeout', 'ariaNgConstants', 'ariaNgStorageService', 'ariaNgSettingService', 'ariaNgNotificationService', 'ariaNgLogService', 'aria2TaskService', function ($interval, $timeout, ariaNgConstants, ariaNgStorageService, ariaNgSettingService, ariaNgNotificationService, ariaNgLogService, aria2TaskService) {
-        // 这里协调两种流程：新任务等待元数据后自动过滤；已有任务按固定 GID 队列批量过滤。
-        // RPC 成功只表示请求被接收，完成判定必须回读文件选择和选项；不要在写入回调中直接结算。
+        // 旧核心与遗留队列由浏览器协调：新任务等待元数据后自动过滤；已有任务按固定 GID 队列批量过滤。
+        // 原生批量请求只统计受理结果；旧队列必须回读文件选择和选项才能计为已过滤。
         // 删除未选文件由 aria2 在完成时执行，本服务不直接删除本地文件。
         var storageKey = ariaNgConstants.btFileFilterQueueStorageKey;
         var bulkStorageKey = ariaNgConstants.btFileFilterBulkQueueStorageKey;
@@ -341,6 +341,9 @@
             visible: false,
             type: 'idle',
             completionId: 0,
+            native: false,
+            accepted: 0,
+            textKey: '',
             currentGid: '',
             currentStage: '',
             thresholdBytes: 0,
@@ -381,6 +384,11 @@
 
             var urlWithoutQueryOrFragment = normalized.split(/[?#]/)[0];
             return /^https?:\/\/[^/?#]+\/.*\.torrent$/i.test(urlWithoutQueryOrFragment);
+        };
+
+        // 浏览器预览和旧队列按字节计算；新版 RPC 要求大写 MB，单位同为 1024² 字节。
+        var getNativeOptions = function (thresholdBytes) {
+            return {'bt-min-file-size': (thresholdBytes / 1024 / 1024) + 'MB'};
         };
 
         // 新任务没有可保留的大文件时回退为全选，避免提交空 select-file。
@@ -563,6 +571,9 @@
             bulkStatusVersion++;
             bulkStatus.visible = false;
             bulkStatus.type = 'idle';
+            bulkStatus.native = false;
+            bulkStatus.accepted = 0;
+            bulkStatus.textKey = '';
             bulkStatus.currentGid = '';
             bulkStatus.currentStage = '';
             bulkStatus.thresholdBytes = 0;
@@ -580,7 +591,7 @@
             var definition = findBulkDefinition(rpcIdentity);
             var progress = findBulkProgress(rpcIdentity);
             if (!definition || !progress) {
-                if (bulkStatus.type !== 'complete') {
+                if (bulkStatus.type !== 'complete' && !bulkStatus.native) {
                     setBulkIdleStatus();
                 }
                 return;
@@ -589,6 +600,8 @@
             bulkStatus.visible = true;
             bulkStatusVersion++;
             bulkStatus.type = 'running';
+            bulkStatus.native = false;
+            bulkStatus.textKey = 'format.bt-file-filter.bulk.running';
             bulkStatus.currentGid = progress.current ? progress.current.gid : '';
             bulkStatus.currentStage = progress.current ? progress.current.stage : '';
             bulkStatus.thresholdBytes = definition.thresholdBytes;
@@ -1515,8 +1528,7 @@
             bulkStatusRpcIdentity = operation.rpcIdentity;
             bulkStatusVersion++;
             bulkStatus.visible = true;
-            bulkStatus.type = 'complete';
-            bulkStatus.completionId++;
+            bulkStatus.textKey = 'format.bt-file-filter.bulk.complete';
             bulkStatus.currentGid = '';
             bulkStatus.currentStage = '';
             bulkStatus.thresholdBytes = definition.thresholdBytes;
@@ -1527,15 +1539,21 @@
             bulkStatus.skipped = progress.skipped;
             bulkStatus.failed = progress.failed;
             bulkStatus.filteredFiles = progress.filteredFiles;
+            if (activeOperation === operation) {
+                activeOperation = null;
+            }
+            showBulkCompletion();
+        };
+
+        var showBulkCompletion = function () {
+            bulkStatus.type = 'complete';
+            bulkStatus.completionId++;
             var completionStatusVersion = bulkStatusVersion;
             $timeout(function () {
                 if (bulkStatusVersion === completionStatusVersion && bulkStatus.type === 'complete') {
                     setBulkIdleStatus();
                 }
             }, 5000);
-            if (activeOperation === operation) {
-                activeOperation = null;
-            }
         };
 
         // 游标、计数和 current 一起保存；写失败回滚内存，保证统计按任务结算一次而非按 RPC 次数累加。
@@ -2010,10 +2028,54 @@
             }
         };
 
-        // 提交时冻结 GID 列表和阈值，同一 RPC 只允许一个批次；两份存储任一失败都不能当作提交成功。
-        var enqueueBulk = function (gids, thresholdBytes) {
+        // 确认时与最新本地列表取交集，排除已暂停、做种、校验或已由旧队列接管的任务。
+        // 文件选择由核心在执行时决定；不保存本地检查点，也不重放回包丢失的写入。
+        var submitNativeBulk = function (definition, tasks) {
+            setBulkIdleStatus();
+            bulkStatusRpcIdentity = definition.rpcIdentity;
+            bulkStatus.visible = true;
+            bulkStatus.native = true;
+            bulkStatus.type = 'running';
+            bulkStatus.textKey = 'format.bt-file-filter.bulk.submitting';
+            bulkStatus.thresholdBytes = definition.thresholdBytes;
+            bulkStatus.thresholdMb = definition.thresholdBytes / 1024 / 1024;
+            bulkStatus.total = definition.gids.length;
+            var version = bulkStatusVersion;
+            var finish = function (results) {
+                if (version !== bulkStatusVersion || definition.rpcIdentity !== getCurrentRpcIdentity()) {
+                    return;
+                }
+                bulkStatus.accepted = results.filter(function (result) {
+                    return result.success && result.data === 'OK';
+                }).length;
+                bulkStatus.failed = bulkStatus.total - bulkStatus.skipped - bulkStatus.accepted;
+                bulkStatus.processed = bulkStatus.total;
+                bulkStatus.textKey = 'format.bt-file-filter.bulk.submitted';
+                showBulkCompletion();
+            };
+
+            var eligible = {};
+            getBulkPreview(tasks, definition.thresholdBytes).gids.forEach(function (gid) {
+                eligible[gid] = true;
+            });
+            var gids = definition.gids.filter(function (gid) {
+                return eligible[gid];
+            });
+            bulkStatus.skipped = bulkStatus.total - gids.length;
+            if (!gids.length) {
+                finish([]);
+                return;
+            }
+            aria2TaskService.changeTasksOptions(gids, getNativeOptions(definition.thresholdBytes), function (batch) {
+                finish(batch.results);
+            }, true);
+        };
+
+        // 提交时冻结 GID 列表和阈值，同一 RPC 只允许一个批次；旧队列的两份存储任一失败都不能当作提交成功。
+        var enqueueBulk = function (gids, thresholdBytes, native, tasks) {
             var rpcIdentity = getCurrentRpcIdentity();
-            if (findBulkDefinition(rpcIdentity) || !Array.isArray(gids) ||
+            if (findBulkDefinition(rpcIdentity) || (bulkStatus.native && bulkStatus.type === 'running') ||
+                !Array.isArray(gids) ||
                 !isFinite(thresholdBytes) || thresholdBytes <= 0) {
                 return false;
             }
@@ -2026,6 +2088,10 @@
             });
             if (!definition) {
                 return false;
+            }
+            if (native) {
+                submitNativeBulk(definition, tasks);
+                return true;
             }
             var progress = {
                 rpcIdentity: rpcIdentity,
@@ -2181,6 +2247,7 @@
 
         return {
             isBtMetadataUrl: isBtMetadataUrl,
+            getNativeOptions: getNativeOptions,
             planFiles: planFiles,
             isActiveBtPayloadTask: isActiveBtPayloadTask,
             planExistingTaskFiles: planExistingTaskFiles,

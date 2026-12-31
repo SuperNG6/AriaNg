@@ -531,6 +531,14 @@
                     callback: callback
                 });
             },
+            changeTasksOptions: function (gids, options, callback, silent) {
+                return aria2RpcService.changeOptionMulti({
+                    gids: gids,
+                    options: options,
+                    callback: callback,
+                    silent: !!silent
+                });
+            },
             changeTaskOptions: function (gid, options, callback, silent) {
                 return aria2RpcService.changeOption({
                     gid: gid,

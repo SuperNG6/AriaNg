@@ -214,18 +214,18 @@
                         <div class="bt-file-filter-status bulk-bt-file-filter-global-status"
                              ng-if="showBulkBtFileFilterGlobalStatus()"
                              ng-class="'status-' + bulkBtFileFilterStatus.type"
-                             title="{{(bulkBtFileFilterStatus.type === 'running' ? 'format.bt-file-filter.bulk.running' : 'format.bt-file-filter.bulk.complete') | translate: {processed: bulkBtFileFilterStatus.processed, total: bulkBtFileFilterStatus.total, threshold: bulkBtFileFilterStatus.thresholdMb, filtered: bulkBtFileFilterStatus.filtered, skipped: bulkBtFileFilterStatus.skipped, failed: bulkBtFileFilterStatus.failed} }}"
+                             title="{{bulkBtFileFilterStatus.textKey | translate: {accepted: bulkBtFileFilterStatus.accepted, processed: bulkBtFileFilterStatus.processed, total: bulkBtFileFilterStatus.total, threshold: bulkBtFileFilterStatus.thresholdMb, filtered: bulkBtFileFilterStatus.filtered, skipped: bulkBtFileFilterStatus.skipped, failed: bulkBtFileFilterStatus.failed} }}"
                              role="status" aria-live="polite" aria-atomic="true">
                             <i class="fa" aria-hidden="true"
                                ng-class="{'fa-circle-o-notch fa-spin': bulkBtFileFilterStatus.type === 'running', 'fa-check-circle': bulkBtFileFilterStatus.type === 'complete'}"></i>
                             <span class="bt-file-filter-status-full" aria-hidden="true" ng-if="bulkBtFileFilterStatus.type === 'running'"
-                                  ng-bind="'format.bt-file-filter.bulk.running' | translate: {processed: bulkBtFileFilterStatus.processed, total: bulkBtFileFilterStatus.total, threshold: bulkBtFileFilterStatus.thresholdMb}"></span>
+                                  ng-bind="bulkBtFileFilterStatus.textKey | translate: {processed: bulkBtFileFilterStatus.processed, total: bulkBtFileFilterStatus.total, threshold: bulkBtFileFilterStatus.thresholdMb}"></span>
                             <span class="bt-file-filter-status-full" aria-hidden="true" ng-if="bulkBtFileFilterStatus.type === 'complete'"
-                                  ng-bind="'format.bt-file-filter.bulk.complete' | translate: {filtered: bulkBtFileFilterStatus.filtered, skipped: bulkBtFileFilterStatus.skipped, failed: bulkBtFileFilterStatus.failed}"></span>
+                                  ng-bind="bulkBtFileFilterStatus.textKey | translate: {accepted: bulkBtFileFilterStatus.accepted, filtered: bulkBtFileFilterStatus.filtered, skipped: bulkBtFileFilterStatus.skipped, failed: bulkBtFileFilterStatus.failed}"></span>
                             <span class="bt-file-filter-status-compact" aria-hidden="true"
-                                  ng-bind="bulkBtFileFilterStatus.type === 'running' ? (bulkBtFileFilterStatus.processed + '/' + bulkBtFileFilterStatus.total) : bulkBtFileFilterStatus.filtered"></span>
+                                  ng-bind="bulkBtFileFilterStatus.type === 'running' ? (bulkBtFileFilterStatus.processed + '/' + bulkBtFileFilterStatus.total) : (bulkBtFileFilterStatus.native ? bulkBtFileFilterStatus.accepted : bulkBtFileFilterStatus.filtered)"></span>
                             <span class="bt-file-filter-status-accessible"
-                                  ng-bind="(bulkBtFileFilterStatus.type === 'running' ? 'format.bt-file-filter.bulk.running' : 'format.bt-file-filter.bulk.complete') | translate: {processed: bulkBtFileFilterStatus.processed, total: bulkBtFileFilterStatus.total, threshold: bulkBtFileFilterStatus.thresholdMb, filtered: bulkBtFileFilterStatus.filtered, skipped: bulkBtFileFilterStatus.skipped, failed: bulkBtFileFilterStatus.failed}"></span>
+                                  ng-bind="bulkBtFileFilterStatus.textKey | translate: {accepted: bulkBtFileFilterStatus.accepted, processed: bulkBtFileFilterStatus.processed, total: bulkBtFileFilterStatus.total, threshold: bulkBtFileFilterStatus.thresholdMb, filtered: bulkBtFileFilterStatus.filtered, skipped: bulkBtFileFilterStatus.skipped, failed: bulkBtFileFilterStatus.failed}"></span>
                         </div>
                     </li>
                 </ul>

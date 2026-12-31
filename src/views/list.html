@@ -6,14 +6,14 @@
             <div class="bulk-bt-filter-copy">
                 <div id="bulk-bt-filter-title" class="bulk-bt-filter-title" translate>format.bt-file-filter.bulk.scope</div>
                 <div class="bulk-bt-filter-state" role="status" aria-live="polite" aria-atomic="true">
-                    <span ng-if="bulkBtFilterPreview.analyzing && bulkBtFilterStatus.type !== 'running'" translate>format.bt-file-filter.bulk.analyzing</span>
+                    <span ng-if="bulkBtFilterPreview.analyzing && bulkBtFilterStatus.type !== 'running' && !bulkBtFilterStatus.native" translate>format.bt-file-filter.bulk.analyzing</span>
                     <span ng-if="!bulkBtFilterPreview.analyzing && bulkBtFilterStatus.type === 'idle' && bulkBtFilterPreview.taskCount < 1" translate>format.bt-file-filter.bulk.empty</span>
                     <span ng-if="!bulkBtFilterPreview.analyzing && bulkBtFilterStatus.type === 'idle' && bulkBtFilterPreview.taskCount > 0"
                           ng-bind="'format.bt-file-filter.bulk.ready' | translate: {count: bulkBtFilterPreview.taskCount, files: bulkBtFilterPreview.fileCount}"></span>
                     <span ng-if="bulkBtFilterStatus.type === 'running'"
-                          ng-bind="'format.bt-file-filter.bulk.running' | translate: {processed: bulkBtFilterStatus.processed, total: bulkBtFilterStatus.total, threshold: bulkBtFilterStatus.thresholdMb}"></span>
-                    <span ng-if="!bulkBtFilterPreview.analyzing && bulkBtFilterStatus.type === 'complete'"
-                          ng-bind="'format.bt-file-filter.bulk.complete' | translate: {filtered: bulkBtFilterStatus.filtered, skipped: bulkBtFilterStatus.skipped, failed: bulkBtFilterStatus.failed}"></span>
+                          ng-bind="bulkBtFilterStatus.textKey | translate: {processed: bulkBtFilterStatus.processed, total: bulkBtFilterStatus.total, threshold: bulkBtFilterStatus.thresholdMb}"></span>
+                    <span ng-if="(!bulkBtFilterPreview.analyzing || bulkBtFilterStatus.native) && bulkBtFilterStatus.type === 'complete'"
+                          ng-bind="bulkBtFilterStatus.textKey | translate: {accepted: bulkBtFilterStatus.accepted, filtered: bulkBtFilterStatus.filtered, skipped: bulkBtFilterStatus.skipped, failed: bulkBtFilterStatus.failed}"></span>
                 </div>
             </div>
         </div>
@@ -33,17 +33,17 @@
                    aria-invalid="false" />
             <span class="bulk-bt-filter-unit">MB</span>
             <button type="button" class="btn btn-primary btn-sm" ng-click="startBulkBtFileFilter()"
-                    ng-disabled="!isBulkBtFileFilterValid() || bulkBtFilterPreview.analyzing || bulkBtFilterPreview.taskCount < 1 || bulkBtFilterStatus.type !== 'idle'">
+                    ng-disabled="bulkBtFilterContext.checking || !isBulkBtFileFilterValid() || bulkBtFilterPreview.analyzing || bulkBtFilterPreview.taskCount < 1 || bulkBtFilterStatus.type !== 'idle'">
                 <i class="fa" ng-class="{'fa-filter': bulkBtFilterStatus.type !== 'running', 'fa-circle-o-notch fa-spin': bulkBtFilterStatus.type === 'running'}" aria-hidden="true"></i>
                 <span ng-if="bulkBtFilterStatus.type === 'running'" translate>format.bt-file-filter.badge</span>
                 <span ng-if="bulkBtFilterStatus.type !== 'running'" translate>format.bt-file-filter.bulk.action</span>
             </button>
         </div>
         <div class="bulk-bt-filter-error" ng-if="!isBulkBtFileFilterValid()" role="alert" translate>BT file filter size error</div>
-        <div class="bulk-bt-filter-progress" ng-if="bulkBtFilterStatus.type === 'running'" role="progressbar"
+        <div class="bulk-bt-filter-progress" ng-if="!bulkBtFilterStatus.native && bulkBtFilterStatus.type === 'running'" role="progressbar"
              aria-label="{{'format.bt-file-filter.bulk.scope' | translate}}"
              aria-valuemin="0" aria-valuemax="{{bulkBtFilterStatus.total}}" aria-valuenow="{{bulkBtFilterStatus.processed}}"
-             aria-valuetext="{{'format.bt-file-filter.bulk.running' | translate: {processed: bulkBtFilterStatus.processed, total: bulkBtFilterStatus.total, threshold: bulkBtFilterStatus.thresholdMb} }}">
+             aria-valuetext="{{bulkBtFilterStatus.textKey | translate: {processed: bulkBtFilterStatus.processed, total: bulkBtFilterStatus.total, threshold: bulkBtFilterStatus.thresholdMb} }}">
             <span ng-style="{width: (bulkBtFilterStatus.total ? bulkBtFilterStatus.processed * 100 / bulkBtFilterStatus.total : 0) + '%'}"></span>
         </div>
     </div>

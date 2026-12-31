@@ -510,6 +510,12 @@
                 var options = buildRequestOptions(context.options, context);
                 return invoke(buildRequestContext('changeOption', context, context.gid, options), !!returnContextOnly);
             },
+            changeOptionMulti: function (context) {
+                var contexts = context.gids.map(function (gid) {
+                    return {gid: gid, options: context.options, silent: !!context.silent};
+                });
+                return invokeMulti(this.changeOption, contexts, context.callback);
+            },
             getGlobalOption: function (context, returnContextOnly) {
                 return invoke(buildRequestContext('getGlobalOption', context), !!returnContextOnly);
             },

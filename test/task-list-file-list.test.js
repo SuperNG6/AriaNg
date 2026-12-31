@@ -339,9 +339,14 @@ const loadListController = function (route, options) {
                 bulkPreviewCalls.push({tasks: tasks, thresholdBytes: thresholdBytes});
                 return {gids: ['gid-1'], taskCount: 1, fileCount: 1};
             },
-            enqueueBulk: function (gids, thresholdBytes) {
-                bulkEnqueues.push({gids: Array.from(gids), thresholdBytes: thresholdBytes});
+            enqueueBulk: function (gids, thresholdBytes, native) {
+                bulkEnqueues.push({gids: Array.from(gids), thresholdBytes: thresholdBytes, native: native});
                 return options.enqueueBulkResult !== false;
+            }
+        },
+        'aria2SettingService': {
+            getBtFileFilterSupport: function (callback) {
+                callback(options.probeFailed ? null : {native: !!options.native});
             }
         },
         'aria2TaskService': taskService
@@ -602,7 +607,23 @@ test('confirms and submits the cached bulk GID snapshot once', function () {
 
     assert.strictEqual(context.confirms.length, 1);
     assert.strictEqual(context.confirms[0].type, 'warning');
-    assert.deepStrictEqual(context.bulkEnqueues, [{gids: ['gid-1'], thresholdBytes: 100 * 1024 * 1024}]);
+    assert.deepStrictEqual(context.bulkEnqueues, [{gids: ['gid-1'], thresholdBytes: 100 * 1024 * 1024, native: false}]);
+});
+
+test('freezes native bulk intent and never falls back to a queue on probe failure', function () {
+    const context = loadListController('downloading', {native: true, deferConfirm: true});
+    context.scope.startBulkBtFileFilter();
+    assert.strictEqual(context.confirms[0].text, 'format.bt-file-filter.bulk.native-confirm');
+    context.scope.bulkBtFilterContext.minSizeMb = 2;
+    context.scope.bulkBtFilterPreview.gids.push('new');
+    context.confirms[0].callback();
+    assert.deepStrictEqual(context.bulkEnqueues, [{gids: ['gid-1'], thresholdBytes: 100 * 1024 * 1024, native: true}]);
+
+    const failed = loadListController('downloading', {probeFailed: true});
+    failed.scope.startBulkBtFileFilter();
+    assert.deepStrictEqual(failed.errors, ['format.bt-file-filter.probe-failed']);
+    assert.deepStrictEqual(failed.confirms, []);
+    assert.deepStrictEqual(failed.bulkEnqueues, []);
 });
 
 test('does not submit bulk filtering with an invalid threshold', function () {
@@ -978,7 +999,7 @@ test('renders an accessible responsive bulk BT filter rail in both themes', func
     assert(index.includes('class="bt-file-filter-status-accessible"'));
     assert(read('src/styles/core/core.css').includes('.main-header .bt-file-filter-status-accessible'));
     assert(view.includes("bulkBtFilterStatus.type !== 'idle'"));
-    assert(view.includes("!bulkBtFilterPreview.analyzing && bulkBtFilterStatus.type === 'complete'"));
+    assert(view.includes("(!bulkBtFilterPreview.analyzing || bulkBtFilterStatus.native) && bulkBtFilterStatus.type === 'complete'"));
     assert(view.includes('ng-click="startBulkBtFileFilter()"'));
     assert(view.includes('ng-model="bulkBtFilterContext.minSizeMb"'));
     assert(/ng-if="bulkBtFilterStatus\.type === 'running'"[\s\S]{0,180}ng-value="bulkBtFilterStatus\.thresholdMb"[\s\S]{0,40}disabled/.test(view));

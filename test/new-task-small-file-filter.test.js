@@ -631,6 +631,7 @@ const loadNewTaskController = function (options) {
         'ariaNgBtFileFilterService': filterService,
         'aria2TaskService': taskService,
         'aria2SettingService': {
+            getBtFileFilterSupport: function (callback) { callback({native: false}); },
             getGlobalOption: function (callback) {
                 globalOptionCalls++;
                 callback({success: true, data: {dir: '/downloads'}});
