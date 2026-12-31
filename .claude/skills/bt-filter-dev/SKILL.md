@@ -28,7 +28,13 @@ Source: https://aria2.github.io/manual/en/html/aria2c.html (Options + RPC Method
 - **`aria2.tellWaiting`** returns waiting **and paused** downloads. A magnet child that aria2 already started downloading lives in **active**, not waiting — recovery must check both.
 - **`aria2.unpause`** (there is no `aria2.start`/`forceStart`) moves a `paused` task to `waiting`. `aria2TaskService.startTasks` maps to `unpauseMulti` → `aria2.unpause`. Only call it when the task is still `paused`.
 
-## 2. Stage state machine
+### Native filtering
+
+Use the exact `BitTorrent File Filter` entry in `aria2.getVersion.enabledFeatures`, independent of the version string and cleanup keys. Only an explicit absence from a successful feature list selects the legacy path. The browser submits `bt-min-file-size` as a positive integer followed by uppercase `MB`, for example `100MB`. When the switch is off omit the task option and show a nonzero server default. Native immediate submissions do not pause for filtering. Deferred metadata sets `pause-metadata=true`; deferred local torrents use `pause=true`. Never enqueue a native submission.
+
+Native bulk submits one `system.multicall` of threshold-only changes for the confirmed candidates still eligible in the local list. Count each OK as accepted, never as verified selection or cleanup. The state machines, polling, pause ownership and persistence rules below apply only to legacy submissions and existing saved queues, including after upgrading the server.
+
+## 2. Legacy stage state machine
 
 `allowedStages`: `waiting-metadata, waiting-files, applying-filter, restoring-full, starting-filtered, starting-full, starting-fallback, completed-filtered, completed-full, completed-fallback`.
 
