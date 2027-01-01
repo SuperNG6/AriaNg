@@ -294,6 +294,32 @@ test('blank required options are dropped for every add request while optional bl
     assert.deepStrictEqual(requests[1].requestBody.params[2], {dir: '/data'});
 });
 
+test('BT capability changes after a core is replaced at the same RPC endpoint', function () {
+    const requests = [];
+    const results = [];
+    const service = loadFactory('src/scripts/services/aria2SettingService.js', {
+        aria2RpcService: {getVersion: (request) => { requests.push(request); }},
+        ariaNgLogService: log
+    });
+    const probe = () => service.getBtFileFilterSupport((value) => results.push(value && value.native));
+    probe();
+    probe();
+    assert.strictEqual(requests.length, 1);
+    requests[0].callback({success: true, data: {enabledFeatures: ['BitTorrent File Filter']}});
+    assert.deepStrictEqual(results, [true, true]);
+    probe();
+    assert.strictEqual(requests.length, 2); // same endpoint, old core after rollback
+    requests[1].callback({success: true, data: {enabledFeatures: []}});
+    assert.deepStrictEqual(results, [true, true, false]);
+    probe();
+    assert.strictEqual(requests.length, 3);
+    requests[2].callback({success: false, data: {}});
+    assert.deepStrictEqual(results, [true, true, false, null]);
+    probe();
+    requests[3].callback({success: true, data: {enabledFeatures: ['BitTorrent File Filter']}});
+    assert.deepStrictEqual(results, [true, true, false, null, true]);
+});
+
 test('core-specific options follow the connected RPC and task lifecycle', function () {
     const deps = {};
     const module = {constant(key, value) { deps[key] = value; return module; }};
