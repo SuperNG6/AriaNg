@@ -691,6 +691,8 @@ const loadMainController = function (options) {
     options = options || {};
     let controllerDefinition;
     let globalStatCallback;
+    const historyProbes = [];
+    let now = 0;
     let startCount = 0;
     let stopCount = 0;
     const broadcasts = [];
@@ -704,7 +706,8 @@ const loadMainController = function (options) {
     };
 
     vm.runInNewContext(read('src/scripts/controllers/main.js'), {
-        angular: {module: function () { return module; }}
+        angular: {module: function () { return module; }},
+        Date: {now: function () { return now; }}
     });
 
     const scope = {$on: function () {}};
@@ -749,7 +752,13 @@ const loadMainController = function (options) {
         },
         'aria2TaskService': {},
         'aria2SettingService': {
-            getGlobalStat: function (callback) { globalStatCallback = callback; return 'global-stat-promise'; }
+            getGlobalStat: function (callback) { globalStatCallback = callback; return 'global-stat-promise'; },
+            getAria2Status: function (callback) {
+                historyProbes.push(callback);
+                if (!options.deferHistoryProbe) {
+                    callback({success: true, data: {enabledFeatures: []}});
+                }
+            }
         }
     };
     const names = controllerDefinition.slice(0, -1);
@@ -762,11 +771,76 @@ const loadMainController = function (options) {
         status: status,
         bulkStatus: bulkStatus,
         respondGlobalStat: function (response) { globalStatCallback(response); },
+        historyProbes: historyProbes,
+        advance: function (ms) { now += ms; },
         getStartCount: function () { return startCount; },
         getStopCount: function () { return stopCount; },
         broadcasts: broadcasts
     };
 };
+
+test('revalidates history capability on existing status refreshes after same-address core replacement', function () {
+    const context = loadMainController({deferHistoryProbe: true});
+    const success = {success: true, data: {}};
+    context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 1);
+    context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 1); // request pending
+    context.historyProbes[0]({success: false, data: {message: 'connection reset'}});
+    context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 2);
+    context.historyProbes[1]({success: true, data: {enabledFeatures: ['Download History']}});
+    assert.strictEqual(context.scope.historyCapability, true);
+    for (let i = 0; i < 9; ++i) {
+        context.advance(1000);
+        context.respondGlobalStat(success);
+    }
+    assert.strictEqual(context.historyProbes.length, 2);
+    context.advance(1000);
+    context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 3);
+    context.respondGlobalStat(success); // one in flight
+    assert.strictEqual(context.historyProbes.length, 3);
+    // Same address and all getGlobalStat requests succeed, but a legacy core replaced it.
+    context.historyProbes[2]({success: true, data: {enabledFeatures: []}});
+    assert.strictEqual(context.scope.historyCapability, false);
+    context.advance(10000);
+    context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 4);
+    context.historyProbes[3]({success: true, data: {enabledFeatures: ['Download History']}});
+    assert.strictEqual(context.scope.historyCapability, true);
+    context.advance(-60000);
+    context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 5);
+
+    const failed = loadMainController({deferHistoryProbe: true});
+    failed.respondGlobalStat(success);
+    failed.historyProbes[0]({success: false});
+    failed.respondGlobalStat(success);
+    failed.historyProbes[1]({success: true, data: {enabledFeatures: null}});
+    failed.respondGlobalStat(success);
+    assert.strictEqual(failed.historyProbes.length, 2);
+    failed.advance(1000);
+    failed.respondGlobalStat(success);
+    assert.strictEqual(failed.historyProbes.length, 3);
+    failed.historyProbes[2]({success: false});
+    for (let i = 0; i < 9; ++i) {
+        failed.advance(1000);
+        failed.respondGlobalStat(success);
+    }
+    assert.strictEqual(failed.historyProbes.length, 3);
+    failed.advance(1000);
+    failed.respondGlobalStat(success);
+    assert.strictEqual(failed.historyProbes.length, 4);
+    // Connection loss invalidates pending replies and resets retry backoff.
+    failed.respondGlobalStat({success: false, data: {message: 'network error'}});
+    failed.respondGlobalStat(success);
+    assert.strictEqual(failed.historyProbes.length, 5);
+    failed.historyProbes[3]({success: true, data: {enabledFeatures: []}});
+    assert.strictEqual(failed.scope.historyCapability, null);
+    failed.historyProbes[4]({success: true, data: {enabledFeatures: ['Download History']}});
+    assert.strictEqual(failed.scope.historyCapability, true);
+});
 
 test('swipes fixed new-task tabs with boundaries and loads options only when needed', function () {
     const context = loadNewTaskController();

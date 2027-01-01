@@ -37,6 +37,7 @@
     <link rel="stylesheet" href="styles/core/extend.css">
     <link rel="stylesheet" href="styles/controls/global-status.css"/>
     <link rel="stylesheet" href="styles/controls/task-table.css"/>
+    <link rel="stylesheet" href="styles/controls/history.css"/>
     <link rel="stylesheet" href="styles/controls/settings-table.css"/>
     <link rel="stylesheet" href="styles/controls/new-task-table.css"/>
     <link rel="stylesheet" href="styles/controls/piece-bar-map.css"/>
@@ -230,7 +231,7 @@
                     </li>
                 </ul>
             </div>
-            <div class="navbar-searchbar hidden-xs">
+            <div class="navbar-searchbar hidden-xs" ng-show="!isHistoryPage()">
                 <ul class="nav navbar-nav">
                     <li>
                         <input id="search-box" class="form-control" type="text"
@@ -258,6 +259,9 @@
                 </li>
                 <li data-href-match="/stopped">
                     <a href="#!/stopped"><i class="fa fa-check-circle-o"></i> <span ng-bind="('Finished / Stopped' | translate) + (globalStat && globalStat.numStopped > 0 ? ' (' + globalStat.numStopped + ')' : '')">Finished / Stopped</span></a>
+                </li>
+                <li data-href-match="/history" ng-show="historyCapability === true">
+                    <a href="#!/history"><i class="fa fa-history"></i> <span translate>Download History</span></a>
                 </li>
                 <li class="header" translate>Settings</li>
                 <li data-href-match="/settings/ariang">
@@ -428,6 +432,7 @@
 <script src="scripts/controllers/main.js"></script>
 <script src="scripts/controllers/new.js"></script>
 <script src="scripts/controllers/list.js"></script>
+<script src="scripts/controllers/history.js"></script>
 <script src="scripts/controllers/task-detail.js"></script>
 <script src="scripts/controllers/settings-ariang.js"></script>
 <script src="scripts/controllers/settings-aria2.js"></script>

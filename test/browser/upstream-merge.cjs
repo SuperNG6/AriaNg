@@ -215,7 +215,8 @@ async function injector(page, fn, arg) {
         await page.evaluate(()=>localStorage.clear());
         nativeFilter=true;
         nativeBatches.length=0;
-        const priorProbes=report.rpcMethods['aria2.getVersion'];
+        // 重载后的首次全局状态刷新会独立探测一次历史能力，另计 BT 操作的探测。
+        const priorProbes=report.rpcMethods['aria2.getVersion']+1;
         await page.reload();
         await page.locator('.bt-filter-hint').getByText(/20MB/).waitFor();
         assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+1,'new task hint');

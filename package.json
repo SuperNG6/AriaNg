@@ -71,7 +71,8 @@
     "test:browser": "gulp clean build && node test/browser/upstream-merge.cjs standard && gulp clean build-bundle && node test/browser/upstream-merge.cjs bundle",
     "test:aria2": "bash test/aria2/run.sh",
     "test:i18n-release": "node test/i18n-contract.test.js --release",
-    "build": "gulp clean build"
+    "build": "gulp clean build",
+    "pretest": "node test/download-history.test.js"
   },
   "browsers": [
     "> 1%",
