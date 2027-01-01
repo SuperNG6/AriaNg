@@ -18,6 +18,7 @@ function createSubmission(options = {}) {
     const storage = {};
     const paths = [];
     const probes = [];
+    const globalRequests = [];
     const errors = [];
     const module = {
         constant(name, value) { values[name] = value; return module; },
@@ -38,7 +39,10 @@ function createSubmission(options = {}) {
     const scope = {getBtFileFilterIntent: () => intent, newTaskForm: {$valid: true}};
     const transport = {on: noop, request(request) {
         if (request.requestBody.method === 'aria2.getGlobalOption') {
-            request.successCallback('global', options.globalOptions || {});
+            globalRequests.push(request);
+            if (!options.deferGlobal) {
+                request.successCallback('global', options.globalOptions || {});
+            }
         } else if (request.requestBody.method === 'aria2.getVersion') {
             probes.push(request);
             if (!options.deferProbe) {
@@ -82,7 +86,7 @@ function createSubmission(options = {}) {
         'magnet:?xt=urn:btih:' + 'b'.repeat(40),
         'https://example.invalid/data.torrent'
     ].join('\n');
-    return {scope, requests, probes, errors, paths, storage,
+    return {scope, requests, probes, globalRequests, errors, paths, storage,
         filter: get('ariaNgBtFileFilterService'),
         replaceIntent: (value) => { intent = value; },
         persistedJobs: () => storage[values.ariaNgConstants.btFileFilterQueueStorageKey]
@@ -198,6 +202,29 @@ test('failed or malformed probes block only filtered BT requests and allow retry
     metalink.scope.startDownload(true);
     assert.strictEqual(metalink.requests[0].requestBody.method, 'aria2.addMetalink');
     assert.deepStrictEqual(plain(metalink.requests[0].requestBody.params[2]), {pause: 'true'});
+});
+
+test('a successful probe retry restores the native default hint after a failed add', () => {
+    for (const defaults of ['loaded', 'pending', 'unread']) {
+        const globalOptions = {'bt-min-file-size': '20MB'};
+        const submission = createSubmission({deferProbe: true, deferGlobal: defaults !== 'loaded', globalOptions,
+            urls: 'https://test.invalid/data.torrent'});
+        submission.probes[0].errorCallback('version', {message: 'offline'});
+        if (defaults !== 'unread') {
+            submission.scope.changeTab('options');
+            submission.scope.changeTab('links');
+        }
+        submission.scope.startDownload(false);
+        submission.probes[1].successCallback('version', nativeVersion);
+        submission.requests[0].successCallback('batch', [{code: 1, message: 'failed'}]);
+        assert.deepStrictEqual(submission.paths, []);
+        assert.deepStrictEqual(plain(submission.scope.context.btFilterSupport), {native: true});
+        assert.strictEqual(submission.globalRequests.length, 1);
+        if (defaults !== 'loaded') {
+            submission.globalRequests[0].successCallback('global', globalOptions);
+        }
+        assert.strictEqual(submission.scope.context.globalOptions['bt-min-file-size'], '20MB');
+    }
 });
 
 test('successful batch with filtering disabled creates no filter jobs', () => {

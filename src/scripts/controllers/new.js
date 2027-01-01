@@ -156,12 +156,14 @@
         };
 
         // 复用选项页的全局值提示服务器默认阈值；它不会覆盖用户输入，也不影响提交。
-        aria2SettingService.getBtFileFilterSupport(function (support) {
+        var updateBtFilterSupport = function (support) {
             $scope.context.btFilterSupport = support;
             if (support && support.native) {
                 $scope.loadDefaultOption(true);
             }
-        });
+        };
+
+        aria2SettingService.getBtFileFilterSupport(updateBtFilterSupport);
 
         $scope.openTorrent = function () {
             ariaNgFileService.openFileContent({
@@ -320,7 +322,10 @@
             };
 
             if (needsFilter) {
-                aria2SettingService.getBtFileFilterSupport(submit);
+                aria2SettingService.getBtFileFilterSupport(function (support) {
+                    updateBtFilterSupport(support);
+                    submit(support);
+                });
             } else {
                 submit();
             }
