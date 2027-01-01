@@ -9,7 +9,7 @@
                 </div>
             </div>
             <div class="history-header-actions" ng-if="historyState === 'ready' || historyState === 'empty'">
-                <button type="button" class="btn history-action" ng-click="searchHistory()" ng-disabled="historyBusy">
+                <button type="button" class="btn history-action" ng-click="refreshHistory()" ng-disabled="historyBusy">
                     <i class="fa fa-refresh" aria-hidden="true"></i> <span translate>History Refresh</span>
                 </button>
                 <button type="button" class="btn history-action history-action-danger" ng-click="purgeHistory()" ng-disabled="historyBusy">

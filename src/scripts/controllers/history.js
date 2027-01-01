@@ -115,12 +115,18 @@
                     });
                 };
 
-                $scope.searchHistory = function () {
-                    appliedFilters = captureFilters();
+                // 只有提交搜索才应用表单草稿；刷新或删除后仍按已应用条件回到第一页。
+                var reloadHistory = function () {
                     listCursors = [null];
                     currentPage = 0;
                     loadPage();
                 };
+
+                $scope.searchHistory = function () {
+                    appliedFilters = captureFilters();
+                    reloadHistory();
+                };
+                $scope.refreshHistory = reloadHistory;
 
                 $scope.nextHistoryPage = function () {
                     if (!$scope.historyBusy && nextCursor) {
@@ -222,7 +228,7 @@
                                     $scope.historyState = 'error';
                                     return;
                                 }
-                                $scope.searchHistory();
+                                reloadHistory();
                             }};
                             if (purge) {
                                 aria2RpcService.purgeDownloadHistory(context);
@@ -242,7 +248,7 @@
 
                 $scope.retryHistory = function () {
                     if ($scope.historyCapability === true) {
-                        $scope.searchHistory();
+                        reloadHistory();
                         return;
                     }
                     aria2RpcService.getVersion({silent: true, callback: function (response) {
@@ -255,7 +261,7 @@
                         } else if (features.indexOf('Download History') < 0) {
                             $scope.historyState = 'unsupported';
                         } else {
-                            $scope.searchHistory();
+                            reloadHistory();
                         }
                     }});
                 };
@@ -266,6 +272,7 @@
                     detailGeneration++;
                 });
 
+                appliedFilters = captureFilters();
                 $scope.retryHistory();
             }]);
 }());
