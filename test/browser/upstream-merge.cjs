@@ -178,7 +178,12 @@ async function injector(page, fn, arg) {
             service.enqueue(ids[0],{thresholdBytes:104857600,startAfterFilter:true,sourceType:'magnet'});
         }),[rootGid]);
         await page.waitForFunction(()=>document.querySelectorAll('.bt-filter-badge').length>=2);
+        const threshold=page.locator('.bulk-bt-filter-controls input:visible');
+        await threshold.fill('55');
         await injector(page,(inject,gid)=>inject.get('$rootScope').$apply(()=>inject.get('ariaNgBtFileFilterService').enqueueBulk([gid],104857600)),bulkGid);
+        assert.strictEqual(await threshold.count(),1);
+        assert.strictEqual(await threshold.isDisabled(),true);
+        assert.strictEqual(await threshold.inputValue(),'100');
         await page.waitForFunction(()=>document.querySelectorAll('.bt-filter-badge').length===3);
         await page.screenshot({path:path.join(output,mode+'-'+theme+'-375-badges.png'),fullPage:true});
         await injector(page,inject=>inject.get('$rootScope').$apply(()=>{
@@ -186,7 +191,10 @@ async function injector(page, fn, arg) {
             inject.get('$rootScope').$broadcast('bt-file-filter.stopped');
         }));
         await page.waitForFunction(()=>document.querySelectorAll('.bt-filter-badge').length===0);
-        report.cases.push(theme+': automatic root/child and bulk badges render, stop clears all');
+        assert.strictEqual(await threshold.count(),1);
+        assert.strictEqual(await threshold.isEnabled(),true);
+        assert.strictEqual(await threshold.inputValue(),'55');
+        report.cases.push(theme+': legacy threshold snapshot and badges restore after stop');
         await injector(page,inject=>inject.get('$rootScope').$apply(()=>inject.get('$location').path('/new')));
         await page.waitForSelector('form[name="newTaskForm"]');
         if(mode==='bundle') await context.setOffline(true);
@@ -224,8 +232,22 @@ async function injector(page, fn, arg) {
         assert.strictEqual(ordinary.params[1]['bt-min-file-size'],undefined);
         assert.deepStrictEqual(await injector(page,inject=>inject.get('ariaNgBtFileFilterService').getJobs()),[]);
         await page.click('.bulk-bt-filter-controls button');
+        // 快速响应时 ng-leave 残留只持续几帧，不能只检查动画结束后的 DOM。
+        const thresholdCounts=await page.locator('.bulk-bt-filter-controls').evaluateHandle(toolbar=>{
+            const counts=new Set();
+            const record=()=>counts.add(Array.from(toolbar.querySelectorAll('input')).filter(input=>input.checkVisibility()).length);
+            const observer=new MutationObserver(record);
+            observer.observe(toolbar,{childList:true,subtree:true,attributes:true});
+            record();
+            return ()=>{ observer.disconnect(); record(); return [...counts]; };
+        });
         await page.click('.sweet-alert.visible button.confirm');
         await page.locator('.bulk-bt-filter-state').getByText(/1 accepted/).waitFor();
+        assert.deepStrictEqual(await thresholdCounts.evaluate(read=>read()),[1],'visible threshold counts during native filtering');
+        await thresholdCounts.dispose();
+        assert.strictEqual(await threshold.count(),1);
+        assert.strictEqual(await threshold.inputValue(),'10');
+        assert.strictEqual(await threshold.isEnabled(),true);
         assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+1);
         assert.strictEqual(nativeBatches.length,2);
         assert.deepStrictEqual(nativeBatches[1],[{methodName:'aria2.changeOption',params:[bulkGid,{'bt-min-file-size':'10MB'}]}]);

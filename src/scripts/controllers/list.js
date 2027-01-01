@@ -46,6 +46,17 @@
             return location === 'downloading' && $scope.showTaskListFileList();
         };
 
+        // 共用一个输入框，避免快速切换时旧控件仍在执行离场动画。运行中的快照只读，不覆盖下一批偏好。
+        $scope.bulkBtFilterThreshold = function (value) {
+            if ($scope.bulkBtFilterStatus.type === 'running') {
+                return $scope.bulkBtFilterStatus.thresholdMb;
+            }
+            if (arguments.length) {
+                $scope.bulkBtFilterContext.minSizeMb = value;
+            }
+            return $scope.bulkBtFilterContext.minSizeMb;
+        };
+
         $scope.isBulkBtFileFilterValid = function () {
             var value = Number($scope.bulkBtFilterContext.minSizeMb);
             return isFinite(value) && value >= 1 && value <= 102400 && value === Math.floor(value);

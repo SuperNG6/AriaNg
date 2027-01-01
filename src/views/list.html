@@ -20,17 +20,11 @@
         <div class="bulk-bt-filter-controls" role="toolbar" aria-labelledby="bulk-bt-filter-title">
             <label for="bulk-bt-filter-threshold" translate>Exclude BT task files smaller than</label>
             <input id="bulk-bt-filter-threshold" type="number" min="1" max="102400" step="1"
-                   ng-if="bulkBtFilterStatus.type !== 'running'"
-                   class="form-control input-sm" ng-model="bulkBtFilterContext.minSizeMb"
+                   class="form-control input-sm" ng-model="bulkBtFilterThreshold" ng-model-options="{getterSetter: true}"
+                   ng-disabled="bulkBtFilterStatus.type === 'running'"
                    ng-change="changeBulkBtFileFilterThreshold()"
                    aria-label="{{'BT file filter threshold' | translate}}"
-                   aria-invalid="{{!isBulkBtFileFilterValid()}}" />
-            <input id="bulk-bt-filter-threshold" type="number" min="1" max="102400" step="1"
-                   ng-if="bulkBtFilterStatus.type === 'running'"
-                   class="form-control input-sm" ng-value="bulkBtFilterStatus.thresholdMb"
-                   disabled
-                   aria-label="{{'BT file filter threshold' | translate}}"
-                   aria-invalid="false" />
+                   aria-invalid="{{bulkBtFilterStatus.type !== 'running' && !isBulkBtFileFilterValid()}}" />
             <span class="bulk-bt-filter-unit">MB</span>
             <button type="button" class="btn btn-primary btn-sm" ng-click="startBulkBtFileFilter()"
                     ng-disabled="bulkBtFilterContext.checking || !isBulkBtFileFilterValid() || bulkBtFilterPreview.analyzing || bulkBtFilterPreview.taskCount < 1 || bulkBtFilterStatus.type !== 'idle'">

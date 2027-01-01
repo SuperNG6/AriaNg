@@ -636,6 +636,19 @@ test('does not submit bulk filtering with an invalid threshold', function () {
     assert.deepStrictEqual(context.bulkEnqueues, []);
 });
 
+test('displays the running threshold without overwriting the next batch preference', function () {
+    const bulkStatus = {type: 'idle', thresholdMb: 100};
+    const context = loadListController('downloading', {bulkStatus: bulkStatus});
+    context.scope.bulkBtFilterThreshold(55);
+    bulkStatus.type = 'running';
+    assert.strictEqual(context.scope.bulkBtFilterThreshold(), 100);
+    context.scope.bulkBtFilterThreshold(12);
+    bulkStatus.type = 'complete';
+    assert.strictEqual(context.scope.bulkBtFilterThreshold(), 55);
+    context.scope.bulkBtFilterThreshold(undefined);
+    assert.strictEqual(context.scope.isBulkBtFileFilterValid(), false);
+});
+
 // 两个入口共用已保存的阈值；未通过校验的批量输入不能进入新建任务页的共享表单对象。
 test('syncs only valid bulk thresholds to MainController and debounces preview rescans', function () {
     const shared = {enabled: true, minSizeMb: 100};
@@ -1001,8 +1014,6 @@ test('renders an accessible responsive bulk BT filter rail in both themes', func
     assert(view.includes("bulkBtFilterStatus.type !== 'idle'"));
     assert(view.includes("(!bulkBtFilterPreview.analyzing || bulkBtFilterStatus.native) && bulkBtFilterStatus.type === 'complete'"));
     assert(view.includes('ng-click="startBulkBtFileFilter()"'));
-    assert(view.includes('ng-model="bulkBtFilterContext.minSizeMb"'));
-    assert(/ng-if="bulkBtFilterStatus\.type === 'running'"[\s\S]{0,180}ng-value="bulkBtFilterStatus\.thresholdMb"[\s\S]{0,40}disabled/.test(view));
     assert(controls.includes('.bulk-bt-filter-rail'));
     assert(/\.bulk-bt-filter-rail\s*\{[^}]*flex-wrap:\s*wrap;/s.test(controls));
     assert(/\.bulk-bt-filter-controls \.form-control\s*\{[^}]*width:\s*84px;/s.test(controls));
