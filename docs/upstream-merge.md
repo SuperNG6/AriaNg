@@ -92,15 +92,18 @@ node test/browser/upstream-merge.cjs bundle
 模拟 RPC 无法证明 aria2 实际怎样解释请求。改动新建任务选项、路径、RPC 传输或任务排序时，用 `test/aria2/run.sh` 连接真实 aria2c 验收。它只需要 Docker：
 
 ```sh
-test/aria2/run.sh          # 当前工作区
-test/aria2/run.sh 2.2.4    # 已提交版本，用作修复前对照
+# 将变量设为本次验收的真实镜像 digest 或本地镜像 ID
+EXPECT_NATIVE=1 ARIA2_IMAGE="$NATIVE_ARIA2_IMAGE" test/aria2/run.sh
+EXPECT_NATIVE=0 ARIA2_IMAGE="$LEGACY_ARIA2_IMAGE" test/aria2/run.sh
+# 指定已提交的 AriaNg 版本作为对照
+EXPECT_NATIVE=0 ARIA2_IMAGE="$LEGACY_ARIA2_IMAGE" test/aria2/run.sh 2.2.4
 ```
 
-脚本启动三个一次性 aria2c 容器（默认镜像 `superng6/aria2:latest`，可用 `ARIA2_IMAGE` 覆盖）：A、B 是被测下载端，各自有密钥、全局下载目录和单独的工作目录；S 只负责做种。验收容器构建 AriaNg、提供测试文件和一个最小 HTTP tracker，并用 Chromium 像用户一样提交、切换 RPC 和拖动任务。每个场景都回读 aria2 的任务目录、队列顺序、文件选择和磁盘上的实际文件，不连外网，也不连接个人 RPC。退出时删除容器、网络和下载数据；报告写入 `test-results/aria2/<版本>.json` 和 `<版本>-bt.json`，任一场景失败时命令返回非零。
+脚本启动三个一次性 aria2c 容器（必须通过 `ARIA2_IMAGE` 指定仓库 digest 或本地完整的 `sha256:` 镜像 ID）：A、B 是被测下载端，各自有密钥、全局下载目录和单独的工作目录；S 只负责做种。验收容器构建 AriaNg、提供测试文件和一个最小 HTTP tracker，并用 Chromium 像用户一样提交、切换 RPC 和拖动任务。每个场景都回读 aria2 的任务目录、队列顺序、文件选择和磁盘上的实际文件，不连外网，也不连接个人 RPC。退出时删除容器、网络和下载数据；报告写入 `test-results/aria2/<版本>.json` 和 `<版本>-bt.json`，任一场景失败时命令返回非零。
 
 BT 场景现场生成多文件种子，由 S 做种。关闭 DHT 和本地发现，只通过本地 tracker 互相发现。覆盖本地种子、磁力和远程种子、立即和稍后下载、全部小文件、正在下载的任务、文件目录树及做种前后的磁盘状态。校验目标文件内容，按测试指定的清理模式检查未选文件。限速做种使任务在批量过滤和重复 InfoHash 场景中保持下载状态。
 
-脚本根据 `aria2.getVersion` 中的 `BitTorrent File Filter` 分别验收两条路径。默认镜像未必含新核心，核对 [三仓库联调记录](https://github.com/SuperNG6/aria2/blob/9a347b71ff403e948376b2f643dc34c8380fcd0b/doc/bt-file-filter-handoff.md) 并选择对应的 `ARIA2_IMAGE`。
+运行时明确指定 `EXPECT_NATIVE=1`（原生核心）或 `EXPECT_NATIVE=0`（旧核心），并核对 [三仓库联调记录](https://github.com/SuperNG6/aria2/blob/9a347b71ff403e948376b2f643dc34c8380fcd0b/doc/bt-file-filter-handoff.md) 后选择固定的 `ARIA2_IMAGE`。验收以实际 `aria2.getVersion` 含完整的 `BitTorrent File Filter` 标识为准，能力不符合预期或响应异常时直接失败，不能以另一条路径成功代替。BT 报告包含实际版本和能力。
 
 - 原生核心场景先关闭唯一页面，再启动做种端提供磁力元数据。核心必须自行筛选并完成下载。批量请求获受理后也要关页核对文件。重复 InfoHash 由核心拒绝，既有任务的手动选择保持不变。
 - 旧核心在页面关闭期间保持内容任务暂停，重新打开相同 RPC 后继续筛选。重复 InfoHash 沿用浏览器协调器的复用规则。

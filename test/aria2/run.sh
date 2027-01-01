@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 真实 aria2 验收：两个一次性 aria2c 容器 + 构建后的 AriaNg + Playwright Chromium，回读 aria2 状态和实际写入的文件。
-# 用法：test/aria2/run.sh            检查当前工作区
-#       test/aria2/run.sh 2.2.4      检查某个已提交版本，用作修复前对照（场景脚本始终取自当前工作区）
+# 用法：EXPECT_NATIVE=1 ARIA2_IMAGE=仓库@sha256:<digest> test/aria2/run.sh
+#       EXPECT_NATIVE=0 ARIA2_IMAGE=sha256:<image-id> test/aria2/run.sh 2.2.4
+# EXPECT_NATIVE=1 验收原生核心，0 验收旧核心；镜像必须固定，不允许静默切换验收路径。
 # 只需要 Docker；不连接个人 RPC，下载文件由验收容器自己提供。报告写入 test-results/aria2/。
 set -u
 
@@ -9,7 +10,15 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 REF="${1:-}"
 LABEL="${REF:-worktree}"
 PREFIX="ariang-aria2-qa"
-ARIA2_IMAGE="${ARIA2_IMAGE:-superng6/aria2:latest}"
+ARIA2_IMAGE="${ARIA2_IMAGE:-}"
+if [[ "${EXPECT_NATIVE:-}" != 0 && "${EXPECT_NATIVE:-}" != 1 ]]; then
+    echo "Set EXPECT_NATIVE=0 (legacy core) or EXPECT_NATIVE=1 (native core)" >&2
+    exit 2
+fi
+if ! [[ "$ARIA2_IMAGE" =~ ^[^[:space:]@]+@sha256:[0-9a-f]{64}$ || "$ARIA2_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    echo "Set ARIA2_IMAGE to an immutable repository digest or local sha256 image ID" >&2
+    exit 2
+fi
 RUNNER_IMAGE="${RUNNER_IMAGE:-ariang-aria2-qa-runner:local}"
 DATA="$(mktemp -d)"
 OUT="$ROOT/test-results/aria2"
@@ -51,7 +60,7 @@ docker run -d --name "$PREFIX-s" --network "$PREFIX" -v "$DATA:/data" -w /data/s
 docker run --rm --name "$PREFIX-web" --network "$PREFIX" \
     -v "$ROOT:/src:ro" -v "$DATA:/data" -v "$OUT:/out" \
     -v ariang-npm-cache:/root/.npm -v ariang-playwright:/pw \
-    -e REF="$REF" -e LABEL="$LABEL" -e QA_PREFIX="$PREFIX" "$RUNNER_IMAGE" bash -c '
+    -e REF="$REF" -e LABEL="$LABEL" -e QA_PREFIX="$PREFIX" -e EXPECT_NATIVE="$EXPECT_NATIVE" -e QA_ARIA2_IMAGE="$ARIA2_IMAGE" "$RUNNER_IMAGE" bash -c '
         step() { echo "[$(date +%T)] $*" >&2; }
         cp -r /src /work && cd /work || exit 1
         # /work 是容器内副本；检查旧版本时丢弃副本里的未提交改动，宿主工作区以只读挂载不受影响。

@@ -9,6 +9,7 @@ const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
 const {chromium} = require(process.env.ARIANG_PLAYWRIGHT_MODULE);
+const {assertExpectedNative} = require('./acceptance-mode.cjs');
 
 const [label, distDir, reportFile] = process.argv.slice(2);
 const prefix = process.env.QA_PREFIX || 'ariang-aria2-qa';
@@ -360,6 +361,9 @@ async function scenario(name, fn) {
 
 let browser;
 (async () => {
+    // 验收路径由调用者明确指定；在任何样本准备前，核实实际被测核心。
+    const version = await rpc(A, 'aria2.getVersion');
+    const native = assertExpectedNative(version, process.env.EXPECT_NATIVE);
     await new Promise((resolve) => server.listen(8080, '0.0.0.0', resolve));
     const mixed = (name) => makeTorrent(name, [
         {path: 'Feature.mkv', size: 3 * MiB},
@@ -390,7 +394,6 @@ let browser;
     let page = await context.newPage();
     await setOptions(page, {});
     const core = await rpc(A, 'aria2.getGlobalOption');
-    const native = (await rpc(A, 'aria2.getVersion')).enabledFeatures.includes('BitTorrent File Filter');
     if ('bt-remove-unselected-file-immediately' in core) {
         await scenario('enhanced core settings round-trip through AriaNg', async () => {
             const field = (key, type) => page.locator('[data-option-key="' + key + '"] ' + type);
@@ -645,7 +648,7 @@ let browser;
 
     await browser.close();
     server.close();
-    const report = {label, results, pageErrors: [...new Set(pageErrors)]};
+    const report = {label, image: process.env.QA_ARIA2_IMAGE || null, version, native, results, pageErrors: [...new Set(pageErrors)]};
     if (reportFile) {
         fs.writeFileSync(reportFile, JSON.stringify(report, null, 2) + '\n');
     }
