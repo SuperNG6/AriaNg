@@ -23,7 +23,7 @@ When a change alters user-visible behavior or a documented contract, update the 
 - `npm ci` installs locked dependencies; use it for initial setup or when the lockfile changes. The fork release and Pages workflows use Node 24 and `npm ci`; upstream development workflows use Node 24 and `npm install`. Without a local Node 24, run the same commands in a disposable `node:24` container.
 - `npm test` runs all Node assertion-based regression tests.
 - `npm run test:browser` sequentially builds and checks both distributions with mocked RPC in Chromium; see [upstream merge and QA setup](docs/upstream-merge.md).
-- `test/aria2/run.sh [git-ref]` (or `npm run test:aria2`) needs only Docker: it drives a build against disposable real aria2c containers (two downloaders and a seeder behind a local tracker) and checks task dirs, queue order, file selections, and written files, including BT filter runs end to end. Pass an older ref as a before-fix control.
+- `test/aria2/run.sh [git-ref]` (or `npm run test:aria2`) needs only Docker, an explicit `EXPECT_NATIVE=0|1`, and an immutable `ARIA2_IMAGE` digest or image ID: it drives a build against disposable real aria2c containers (two downloaders and a seeder behind a local tracker) and checks task dirs, queue order, file selections, and written files, including BT filter runs end to end. Pass an older ref as a before-fix control.
 - `npx gulp lint` checks JavaScript with ESLint.
 - `npm run build` cleans and creates the standard build in `dist/`.
 - `npx gulp clean build-bundle` creates the All-In-One `dist/index.html` build.

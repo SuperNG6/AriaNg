@@ -127,9 +127,24 @@
                 ariaNgCommonService.confirm('format.bt-file-filter.bulk.confirm-title',
                     support.native ? 'format.bt-file-filter.bulk.native-confirm' : 'format.bt-file-filter.bulk.confirm-text',
                     'warning', function () {
-                        if (!controllerDestroyed && !ariaNgBtFileFilterService.enqueueBulk(gids, threshold * megabyte, support.native, $rootScope.taskContext.list)) {
-                            ariaNgCommonService.showError('format.bt-file-filter.bulk.enqueue-failed');
+                        if (controllerDestroyed) {
+                            return;
                         }
+                        // 确认框打开期间核心也可能被替换；能力改变则让用户重新确认，不静默切换执行路径。
+                        $scope.bulkBtFilterContext.checking = true;
+                        aria2SettingService.getBtFileFilterSupport(function (currentSupport) {
+                            $scope.bulkBtFilterContext.checking = false;
+                            if (controllerDestroyed) {
+                                return;
+                            }
+                            if (!currentSupport || currentSupport.native !== support.native) {
+                                ariaNgCommonService.showError('format.bt-file-filter.probe-failed');
+                                return;
+                            }
+                            if (!ariaNgBtFileFilterService.enqueueBulk(gids, threshold * megabyte, currentSupport.native, $rootScope.taskContext.list)) {
+                                ariaNgCommonService.showError('format.bt-file-filter.bulk.enqueue-failed');
+                            }
+                        });
                     }, false, {
                         multilineText: true,
                         textParams: {count: gids.length, files: files, threshold: threshold}

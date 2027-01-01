@@ -218,6 +218,7 @@ async function injector(page, fn, arg) {
         const priorProbes=report.rpcMethods['aria2.getVersion'];
         await page.reload();
         await page.locator('.bt-filter-hint').getByText(/20MB/).waitFor();
+        assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+1,'new task hint');
         await page.screenshot({path:path.join(output,mode+'-'+theme+'-375-default.png'),fullPage:true});
         await page.check('.bt-file-filter-toggle input');
         await page.locator('.bt-filter-hint').getByText(/close this page/).waitFor();
@@ -225,6 +226,7 @@ async function injector(page, fn, arg) {
         await page.fill('textarea[name="urls"]','https://example.invalid/sample.torrent?token=1\nhttps://example.invalid/plain');
         await page.click('form[name="newTaskForm"] button[type="submit"]');
         await page.waitForSelector('.bulk-bt-filter-controls button:enabled');
+        assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+2,'filtered submission');
         assert.strictEqual(nativeBatches.length,1);
         const [remote,ordinary]=nativeBatches[0];
         assert.strictEqual(remote.params[1]['bt-min-file-size'],'10MB');
@@ -241,6 +243,8 @@ async function injector(page, fn, arg) {
             record();
             return ()=>{ observer.disconnect(); record(); return [...counts]; };
         });
+        await page.locator('.sweet-alert.visible button.confirm').waitFor();
+        assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+3,'bulk preview');
         await page.click('.sweet-alert.visible button.confirm');
         await page.locator('.bulk-bt-filter-state').getByText(/1 accepted/).waitFor();
         assert.deepStrictEqual(await thresholdCounts.evaluate(read=>read()),[1],'visible threshold counts during native filtering');
@@ -248,7 +252,7 @@ async function injector(page, fn, arg) {
         assert.strictEqual(await threshold.count(),1);
         assert.strictEqual(await threshold.inputValue(),'10');
         assert.strictEqual(await threshold.isEnabled(),true);
-        assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+1);
+        assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+4,'recheck after bulk confirmation');
         assert.strictEqual(nativeBatches.length,2);
         assert.deepStrictEqual(nativeBatches[1],[{methodName:'aria2.changeOption',params:[bulkGid,{'bt-min-file-size':'10MB'}]}]);
         assert.strictEqual(await page.locator('.bt-filter-badge').count(),0);

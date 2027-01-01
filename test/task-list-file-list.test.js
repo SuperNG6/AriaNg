@@ -626,6 +626,17 @@ test('freezes native bulk intent and never falls back to a queue on probe failur
     assert.deepStrictEqual(failed.bulkEnqueues, []);
 });
 
+test('does not submit a bulk operation under stale capability after confirmation', function () {
+    const flags = {native: true, deferConfirm: true};
+    const context = loadListController('downloading', flags);
+    context.scope.startBulkBtFileFilter();
+    assert.strictEqual(context.confirms[0].text, 'format.bt-file-filter.bulk.native-confirm');
+    flags.native = false; // the core was replaced while the confirmation dialog was open
+    context.confirms[0].callback();
+    assert.deepStrictEqual(context.bulkEnqueues, []);
+    assert.deepStrictEqual(context.errors, ['format.bt-file-filter.probe-failed']);
+});
+
 test('does not submit bulk filtering with an invalid threshold', function () {
     const context = loadListController('downloading');
     context.scope.bulkBtFilterContext.minSizeMb = 'bad';
