@@ -3943,7 +3943,7 @@ test('styles the BT filter as an accessible grouped rule in every state', functi
     assert(core.includes('.main-header .bt-file-filter-rule'));
     assert(core.includes('.main-header .bt-file-filter-error'));
     assert(mobileBreakpoint >= 0);
-    assert(index.includes('class="bt-file-filter-group"'));
+    assert(index.includes('class="bt-file-filter-group ng-cloak"'));
     assert(mobileGroupRuleStart > mobileBreakpoint);
     assert(mobileGroupRule.includes('flex-basis: 100%;'));
     assert(mobileGroupRule.includes('justify-content: flex-start;'));

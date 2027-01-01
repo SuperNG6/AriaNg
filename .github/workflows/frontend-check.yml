@@ -1,0 +1,71 @@
+name: Frontend checks
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      release_translations:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Test source and both browser builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked application dependencies
+        run: npm ci
+      - name: Source contracts and unit tests
+        run: npm test
+      - name: Validate release translations
+        if: inputs.release_translations
+        run: npm run test:i18n-release
+      - name: Install independent browser tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ariang-browser-tools" --no-package-lock --no-audit --no-fund playwright@1.62.1
+          "$RUNNER_TEMP/ariang-browser-tools/node_modules/.bin/playwright" install --with-deps chromium
+      # Only after all stages pass are these same build bytes handed to the caller.
+      - name: Delayed startup, initialized routes and interaction checks in Chromium
+        env:
+          ARIANG_PLAYWRIGHT_MODULE: ${{ runner.temp }}/ariang-browser-tools/node_modules/playwright
+          ARIANG_VERIFIED_BUILD_DIR: ${{ runner.temp }}/ariang-verified-builds
+        run: npm run test:browser
+      - name: Upload verified standard package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ariang-verified-standard
+          path: ${{ runner.temp }}/ariang-verified-builds/standard/
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Upload verified AllInOne package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ariang-verified-bundle
+          path: ${{ runner.temp }}/ariang-verified-builds/bundle/
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Upload browser reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ariang-frontend-diagnostics
+          path: |
+            test-results/startup-cloak/
+            test-results/upstream-merge/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7

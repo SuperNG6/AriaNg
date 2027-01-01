@@ -70,10 +70,14 @@ npm run test:browser
 `npm run test:browser` 顺序构建并检查标准版、All-In-One 版；运行后 `dist/` 是单文件版。两次构建会清理 `.tmp/` 和 `dist/`，运行前先确认没有需要保留的构建预览。单独检查已有构建可执行：
 
 ```sh
+node test/browser/startup-cloak.cjs standard
 node test/browser/upstream-merge.cjs standard
 # 或在已构建 All-In-One 后：
+node test/browser/startup-cloak.cjs bundle
 node test/browser/upstream-merge.cjs bundle
 ```
+
+每次 `npm test` 还检查静态首屏有条件的 BT 工具栏、Files、History 和 Search 已使用 CSS ng-cloak。浏览器测试分三个阶段：先在标准版延迟脚本请求、单文件版延迟内联脚本字节，验证 Angular 未启动时整组不可见且不占位置；再验证初始化后不同页面、不同 RPC 能力下正确显隐；最后验证自动及批量过滤等动态切换。375px 移动和桌面、明暗主题及同页实际刷新均检查。新增静态条件控件必须覆盖这三个阶段；首屏测试不是只等页面 loaded 的截图。
 
 脚本检查构建结构，使用独立浏览器上下文、临时本地静态服务器和拦截的模拟 RPC，退出时关闭自身浏览器与服务器。它覆盖：
 
@@ -84,6 +88,8 @@ node test/browser/upstream-merge.cjs bundle
 - 旧版服务器的自动任务根／子 GID 与批量过滤徽章，以及停止后徽章清除。
 - 中、法、英语言切换，单文件版离线切换且不请求语言文件。
 - 新建任务选项页逐键输入字节值，0ms 延迟保存不会改写输入。
+
+GitHub 的前端检查工作流在 PR 上运行，也由 Pages 和正式 Release 工作流调用。先用 `npm ci` 安装锁定依赖、运行源码测试（正式发布另校验全语言），再进行两种真实浏览器构建、首屏/初始化/交互验收。只有全部通过才上传两份经过测试的构建产物。Pages 只部署标准版，正式 Release 将同一份标准版及 AllInOne 分别归档，不重新构建、不绕过测试；部署或发布 job 依赖前端检查成功，不依赖配置了分支保护。Playwright 仍独立安装，不修改应用锁文件。真实 iOS Safari 和真实 aria2 核心不是此 CI 的覆盖范围。
 
 截图与 JSON 报告写入 `test-results/upstream-merge/`，已由 Git 忽略，两种构建的报告互不覆盖。脚本断言或页面运行错误会令命令失败；截图仍需人工检查。脚本不连接个人 RPC，不操作真实下载。
 

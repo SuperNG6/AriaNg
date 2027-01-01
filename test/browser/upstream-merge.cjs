@@ -116,6 +116,7 @@ async function injector(page, fn, arg) {
         });
         await page.goto(base+'/#!/new');
         await page.waitForSelector('form[name="newTaskForm"]');
+        await page.locator('.bt-file-filter-group .bt-file-filter-toolbar').waitFor({state:'visible'});
         await page.waitForFunction(()=>angular.element(document.body).injector().get('$rootScope').taskContext.rpcStatus==='Connected');
         const batch=await injector(page,inject=>new Promise(resolve=>{
             inject.get('aria2RpcService').addUriMulti({tasks:[
@@ -178,12 +179,17 @@ async function injector(page, fn, arg) {
             service.enqueue(ids[0],{thresholdBytes:104857600,startAfterFilter:true,sourceType:'magnet'});
         }),[rootGid]);
         await page.waitForFunction(()=>document.querySelectorAll('.bt-filter-badge').length>=2);
+        await page.locator('.bt-file-filter-group .bt-file-filter-status:not(.bulk-bt-file-filter-global-status)').waitFor({state:'visible'});
         const threshold=page.locator('.bulk-bt-filter-controls input:visible');
         await threshold.fill('55');
         await injector(page,(inject,gid)=>inject.get('$rootScope').$apply(()=>inject.get('ariaNgBtFileFilterService').enqueueBulk([gid],104857600)),bulkGid);
         assert.strictEqual(await threshold.count(),1);
         assert.strictEqual(await threshold.isDisabled(),true);
         assert.strictEqual(await threshold.inputValue(),'100');
+        await page.waitForFunction(()=>document.querySelectorAll('.bt-filter-badge').length===3);
+        await injector(page,inject=>inject.get('$rootScope').$apply(()=>inject.get('$location').path('/status')));
+        await page.locator('.bt-file-filter-group .bulk-bt-file-filter-global-status').waitFor({state:'visible'});
+        await injector(page,inject=>inject.get('$rootScope').$apply(()=>inject.get('$location').path('/downloading')));
         await page.waitForFunction(()=>document.querySelectorAll('.bt-filter-badge').length===3);
         await page.screenshot({path:path.join(output,mode+'-'+theme+'-375-badges.png'),fullPage:true});
         await injector(page,inject=>inject.get('$rootScope').$apply(()=>{
@@ -266,6 +272,14 @@ async function injector(page, fn, arg) {
         await context.close();
     }
     assert.deepStrictEqual(report.errors,[]);
+    // CI 的部署和发布直接消费两次实际通过浏览器测试的构建，不重新打包源码。
+    if (process.env.ARIANG_VERIFIED_BUILD_DIR) {
+        const verified = path.resolve(process.env.ARIANG_VERIFIED_BUILD_DIR);
+        const target = path.join(verified, mode);
+        assert(!fs.existsSync(target), 'verified build directory must be new: ' + target);
+        fs.mkdirSync(verified, {recursive: true});
+        fs.cpSync(path.join(root, 'dist'), target, {recursive: true, errorOnExist: true, force: false});
+    }
     console.log(JSON.stringify(report,null,2));
 })().catch(error => {
     report.errors.push(error.stack);
