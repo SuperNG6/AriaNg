@@ -749,7 +749,8 @@ const loadMainController = function (options) {
         },
         'aria2TaskService': {},
         'aria2SettingService': {
-            getGlobalStat: function (callback) { globalStatCallback = callback; return 'global-stat-promise'; }
+            getGlobalStat: function (callback) { globalStatCallback = callback; return 'global-stat-promise'; },
+            getAria2Status: function (callback) { callback({success: true, data: {enabledFeatures: []}}); }
         }
     };
     const names = controllerDefinition.slice(0, -1);

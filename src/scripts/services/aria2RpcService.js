@@ -544,6 +544,18 @@
 
                 return invokeMulti(this.removeDownloadResult, contexts, context.callback);
             },
+            getDownloadHistory: function (context, returnContextOnly) {
+                return invoke(buildRequestContext('getDownloadHistory', context, context.options || {}), !!returnContextOnly);
+            },
+            getDownloadHistoryDetail: function (context, returnContextOnly) {
+                return invoke(buildRequestContext('getDownloadHistoryDetail', context, context.id, context.options || {}), !!returnContextOnly);
+            },
+            removeDownloadHistory: function (context, returnContextOnly) {
+                return invoke(buildRequestContext('removeDownloadHistory', context, context.ids), !!returnContextOnly);
+            },
+            purgeDownloadHistory: function (context, returnContextOnly) {
+                return invoke(buildRequestContext('purgeDownloadHistory', context), !!returnContextOnly);
+            },
             getVersion: function (context, returnContextOnly) {
                 return invoke(buildRequestContext('getVersion', context), !!returnContextOnly);
             },

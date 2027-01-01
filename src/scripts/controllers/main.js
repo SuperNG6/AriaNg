@@ -6,6 +6,27 @@
         var globalStatRefreshPromise = null;
         // 主控制器拥有过滤服务生命周期，列表路由切换不应停止后台处理；认证失败或主作用域销毁时停止。
         var btFileFilterStarted = false;
+        // One capability probe per successful connection. No history polling.
+        var historyProbeStarted = false;
+        var historyProbeGeneration = 0;
+        $scope.historyCapability = null;
+
+        var probeHistoryCapability = function () {
+            if (historyProbeStarted) {
+                return;
+            }
+            historyProbeStarted = true;
+            var generation = ++historyProbeGeneration;
+            aria2SettingService.getAria2Status(function (response) {
+                if (generation !== historyProbeGeneration) {
+                    return;
+                }
+                var features = response.data && response.data.enabledFeatures;
+                if (response.success && Array.isArray(features)) {
+                    $scope.historyCapability = features.indexOf('Download History') !== -1;
+                }
+            }, true);
+        };
 
         var getTaskListPageType = function () {
             var location = $location.path().substring(1);
@@ -28,6 +49,11 @@
 
         var refreshGlobalStat = function (silent, callback) {
             return aria2SettingService.getGlobalStat(function (response) {
+                if (!response.success) {
+                    historyProbeStarted = false;
+                    historyProbeGeneration++;
+                    $scope.historyCapability = null;
+                }
                 if (!response.success && response.data.message === aria2RpcErrors.Unauthorized.message) {
                     $interval.cancel(globalStatRefreshPromise);
                     if (btFileFilterStarted) {
@@ -40,6 +66,7 @@
 
                 if (response.success) {
                     $scope.globalStat = response.data;
+                    probeHistoryCapability();
                     ariaNgMonitorService.recordGlobalStat(response.data);
                     if (!btFileFilterStarted) {
                         btFileFilterStarted = true;
@@ -89,6 +116,10 @@
 
         $scope.isNewTaskPage = function () {
             return $location.path() === '/new';
+        };
+
+        $scope.isHistoryPage = function () {
+            return $location.path() === '/history';
         };
 
         $scope.isBtFileFilterValid = function () {
@@ -522,6 +553,7 @@
         }
 
         $scope.$on('$destroy', function () {
+            historyProbeGeneration++;
             if (pageTitleRefreshPromise) {
                 $interval.cancel(pageTitleRefreshPromise);
             }

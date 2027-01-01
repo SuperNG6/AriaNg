@@ -15,6 +15,10 @@
                 templateUrl: 'views/list.html',
                 controller: 'DownloadListController'
             })
+            .when('/history', {
+                templateUrl: 'views/history.html',
+                controller: 'DownloadHistoryController'
+            })
             .when('/new', {
                 templateUrl: 'views/new.html',
                 controller: 'NewTaskController'

@@ -189,3 +189,14 @@ input-dropdown[input-class-name="form-control"] > .input-dropdown {
     cursor: -moz-grabbing;
     cursor: -webkit-grabbing;
 }
+
+
+/* History page: wrap long names/paths without expanding narrow mobile views. */
+.history-name {
+    white-space: normal;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.history-break {
+    overflow-wrap: anywhere;
+}
