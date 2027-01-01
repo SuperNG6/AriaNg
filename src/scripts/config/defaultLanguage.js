@@ -133,6 +133,8 @@
             'History Yesterday': 'Yesterday',
             'History Failed': 'Failed',
             'History Load Failed': 'Could not load or update history. Please retry.',
+            'History Session Changed': 'The aria2 instance or history view changed. Refresh and confirm again.',
+            'History Guard Unsupported': 'This aria2 instance needs an update to safely use download history.',
             'History Unsupported': 'This aria2 instance does not support download history.',
             'History Empty': 'No download history matches.',
             'History Refresh': 'Refresh',

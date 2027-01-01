@@ -6,35 +6,36 @@
         var globalStatRefreshPromise = null;
         // 主控制器拥有过滤服务生命周期，列表路由切换不应停止后台处理；认证失败或主作用域销毁时停止。
         var btFileFilterStarted = false;
-        // Probe once per connection; transient errors get at most two retries
-        // on the existing global-stat refreshes, without a separate timer.
-        var historyProbeStarted = false;
-        var historyProbeAttempts = 0;
-        var historyProbeWait = 0;
+        // 同一 RPC 地址可能在两次统计刷新之间换核；每 10 秒复验能力，
+        // 复用已有全局状态刷新，不新增定时器或历史查询。失败先短暂退避。
+        var historyProbeInFlight = false;
+        var historyProbeFailures = 0;
+        var historyProbeNextAt = 0;
         var historyProbeGeneration = 0;
         $scope.historyCapability = null;
 
         var probeHistoryCapability = function () {
-            if (historyProbeStarted || historyProbeAttempts >= 3) {
+            var wait = historyProbeNextAt - Date.now();
+            // 时钟回拨不能让旧能力缓存停留很久，退避上限仍为 10 秒。
+            if (historyProbeInFlight || (wait > 0 && wait <= 10000)) {
                 return;
             }
-            if (historyProbeWait > 0) {
-                historyProbeWait--;
-                return;
-            }
-            historyProbeStarted = true;
-            historyProbeAttempts++;
+            historyProbeInFlight = true;
             var generation = ++historyProbeGeneration;
             aria2SettingService.getAria2Status(function (response) {
                 if (generation !== historyProbeGeneration) {
                     return;
                 }
+                historyProbeInFlight = false;
                 var features = response.data && response.data.enabledFeatures;
                 if (response.success && Array.isArray(features)) {
+                    historyProbeFailures = 0;
+                    historyProbeNextAt = Date.now() + 10000;
                     $scope.historyCapability = features.indexOf('Download History') !== -1;
                 } else {
-                    historyProbeStarted = false;
-                    historyProbeWait = historyProbeAttempts - 1;
+                    historyProbeFailures = Math.min(historyProbeFailures + 1, 3);
+                    historyProbeNextAt = Date.now() + (historyProbeFailures === 3 ? 10000 : (historyProbeFailures - 1) * 1000);
+                    $scope.historyCapability = null;
                 }
             }, true);
         };
@@ -61,9 +62,9 @@
         var refreshGlobalStat = function (silent, callback) {
             return aria2SettingService.getGlobalStat(function (response) {
                 if (!response.success) {
-                    historyProbeStarted = false;
-                    historyProbeAttempts = 0;
-                    historyProbeWait = 0;
+                    historyProbeInFlight = false;
+                    historyProbeFailures = 0;
+                    historyProbeNextAt = 0;
                     historyProbeGeneration++;
                     $scope.historyCapability = null;
                 }

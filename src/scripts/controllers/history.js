@@ -14,12 +14,16 @@
                 var appliedFilters = {};
                 var detailOffset = 0;
                 var destroyed = false;
+                // 每一页数据只属于返回它的 aria2 实例，不从较新的探测结果推断实例。
+                var sessionId = null;
+                var sessionChangedMessage = 'Download history session changed; refresh the list';
 
                 $scope.historyFilters = {query: '', status: '', protocol: '', from: null, to: null};
                 $scope.historyGroups = [];
                 $scope.historySelected = {};
                 $scope.historyState = 'loading';
                 $scope.historyBusy = false;
+                $scope.historyFailure = 'History Load Failed';
                 $scope.historyDetail = null;
                 $scope.historyDetailOpen = false;
                 $scope.historyDetailBusy = false;
@@ -85,16 +89,45 @@
                     $scope.historyDetailError = false;
                 };
 
-                var loadPage = function () {
-                    var request = ++generation;
-                    $scope.historyBusy = true;
-                    $scope.historyState = 'loading';
+                var clearSnapshot = function () {
+                    sessionId = null;
                     $scope.historyGroups = [];
                     $scope.historySelected = {};
                     $scope.historySelectionCount = 0;
+                    nextCursor = null;
+                    $scope.historyHasNext = false;
+                    $scope.historyHasPrevious = false;
                     hideDetail();
+                };
+
+                var failSnapshot = function (message, state) {
+                    generation++;
+                    clearSnapshot();
+                    $scope.historyBusy = false;
+                    $scope.historyFailure = message;
+                    $scope.historyState = state || 'error';
+                };
+
+                var isSessionChanged = function (response) {
+                    return response.data && response.data.message === sessionChangedMessage;
+                };
+
+                var hasSnapshot = function () {
+                    return sessionId && !$scope.historyBusy &&
+                        ($scope.historyState === 'ready' || $scope.historyState === 'empty');
+                };
+
+                var loadPage = function (expectedSessionId) {
+                    var request = ++generation;
+                    var options = filters();
+                    if (expectedSessionId) {
+                        options.sessionId = expectedSessionId;
+                    }
+                    $scope.historyBusy = true;
+                    $scope.historyState = 'loading';
+                    clearSnapshot();
                     return aria2RpcService.getDownloadHistory({
-                        options: filters(),
+                        options: options,
                         silent: true,
                         callback: function (response) {
                             if (destroyed || request !== generation) {
@@ -102,9 +135,18 @@
                             }
                             $scope.historyBusy = false;
                             if (!response.success || !response.data || !angular.isArray(response.data.items)) {
-                                $scope.historyState = 'error';
+                                failSnapshot(isSessionChanged(response) ? 'History Session Changed' : 'History Load Failed');
                                 return;
                             }
+                            if (typeof response.data.sessionId !== 'string' || !response.data.sessionId) {
+                                failSnapshot('History Guard Unsupported', 'unsupported');
+                                return;
+                            }
+                            if (expectedSessionId && response.data.sessionId !== expectedSessionId) {
+                                failSnapshot('History Session Changed');
+                                return;
+                            }
+                            sessionId = response.data.sessionId;
                             $scope.historyGroups = groupItems(response.data.items);
                             nextCursor = response.data.nextCursor || null;
                             $scope.historyHasNext = !!nextCursor;
@@ -132,18 +174,18 @@
                 $scope.refreshHistory = reloadHistory;
 
                 $scope.nextHistoryPage = function () {
-                    if (!$scope.historyBusy && nextCursor) {
+                    if (hasSnapshot() && nextCursor) {
                         listCursors = listCursors.slice(0, currentPage + 1);
                         listCursors.push(nextCursor);
                         currentPage++;
-                        loadPage();
+                        loadPage(sessionId);
                     }
                 };
 
                 $scope.previousHistoryPage = function () {
-                    if (!$scope.historyBusy && currentPage > 0) {
+                    if (hasSnapshot() && currentPage > 0) {
                         currentPage--;
-                        loadPage();
+                        loadPage(sessionId);
                     }
                 };
 
@@ -166,12 +208,15 @@
                 };
 
                 var loadDetail = function (id, offset) {
+                    if (!hasSnapshot()) {
+                        return;
+                    }
                     var request = ++detailGeneration;
                     $scope.historyDetailBusy = true;
                     $scope.historyDetailError = false;
                     return aria2RpcService.getDownloadHistoryDetail({
                         id: id,
-                        options: {fileOffset: offset, fileLimit: filePageSize},
+                        options: {fileOffset: offset, fileLimit: filePageSize, sessionId: sessionId},
                         silent: true,
                         callback: function (response) {
                             if (destroyed || request !== detailGeneration) {
@@ -179,6 +224,11 @@
                             }
                             $scope.historyDetailBusy = false;
                             if (!response.success || !response.data) {
+                                if (isSessionChanged(response)) {
+                                    failSnapshot('History Session Changed');
+                                    return;
+                                }
+                                $scope.historyDetail = null;
                                 $scope.historyDetailError = true;
                                 return;
                             }
@@ -192,7 +242,16 @@
                     });
                 };
 
+                var containsItem = function (item) {
+                    return $scope.historyGroups.some(function (group) {
+                        return group.items.indexOf(item) !== -1;
+                    });
+                };
+
                 $scope.showHistoryDetail = function (item) {
+                    if (!hasSnapshot() || !containsItem(item)) {
+                        return;
+                    }
                     hideDetail();
                     $scope.historyDetailOpen = true;
                     loadDetail(item.id, 0);
@@ -211,24 +270,32 @@
                 };
 
                 var remove = function (ids, purge) {
-                    if ($scope.historyBusy || (!purge && !ids.length)) {
+                    if (!hasSnapshot() || (!purge && !ids.length)) {
                         return;
                     }
+                    // 弹窗可能跨越刷新、翻页或连接变化。确认时仍使用旧快照的令牌，
+                    // 即使另一实例有相同记录 ID，核心也会拒绝，绝不重试写操作。
+                    var confirmedSessionId = sessionId;
+                    var confirmedGeneration = generation;
                     ariaNgCommonService.confirm('Confirm', purge ? 'History Confirm Clear' : 'History Confirm Delete',
                         'warning', function () {
-                            if (destroyed || $scope.historyBusy) {
+                            if (destroyed) {
+                                return;
+                            }
+                            if (!hasSnapshot() || confirmedGeneration !== generation || confirmedSessionId !== sessionId) {
+                                ariaNgCommonService.showError('History Session Changed');
                                 return;
                             }
                             $scope.historyBusy = true;
                             var request = ++generation;
                             hideDetail();
-                            var context = {ids: ids, silent: true, callback: function (response) {
+                            var context = {ids: ids, sessionId: confirmedSessionId, silent: true, callback: function (response) {
                                 if (destroyed || request !== generation) {
                                     return;
                                 }
                                 $scope.historyBusy = false;
                                 if (!response.success) {
-                                    $scope.historyState = 'error';
+                                    failSnapshot(isSessionChanged(response) ? 'History Session Changed' : 'History Load Failed');
                                     return;
                                 }
                                 reloadHistory();
@@ -241,7 +308,11 @@
                         });
                 };
 
-                $scope.deleteHistoryItem = function (item) { remove([item.id], false); };
+                $scope.deleteHistoryItem = function (item) {
+                    if (containsItem(item)) {
+                        remove([item.id], false);
+                    }
+                };
                 $scope.deleteHistorySelected = function () {
                     remove(Object.keys($scope.historySelected).filter(function (id) {
                         return $scope.historySelected[id];
@@ -250,26 +321,45 @@
                 $scope.purgeHistory = function () { remove([], true); };
 
                 $scope.retryHistory = function () {
+                    if ($scope.historyBusy) {
+                        return;
+                    }
                     if ($scope.historyCapability === true) {
                         reloadHistory();
                         return;
                     }
+                    var request = ++generation;
+                    clearSnapshot();
+                    $scope.historyBusy = true;
+                    $scope.historyState = 'loading';
                     aria2RpcService.getVersion({silent: true, callback: function (response) {
-                        if (destroyed) {
+                        if (destroyed || request !== generation) {
                             return;
                         }
+                        $scope.historyBusy = false;
                         var features = response.data && response.data.enabledFeatures;
                         if (!response.success || !angular.isArray(features)) {
-                            $scope.historyState = 'error';
+                            failSnapshot('History Load Failed');
                         } else if (features.indexOf('Download History') < 0) {
-                            $scope.historyState = 'unsupported';
+                            failSnapshot('History Unsupported', 'unsupported');
                         } else {
                             reloadHistory();
                         }
                     }});
                 };
 
+                var stopWatchingCapability = $scope.$watch('historyCapability', function (current, previous) {
+                    if (current === previous || current === true || destroyed) {
+                        return;
+                    }
+                    // 能力由已有状态刷新发现变化；清掉旧结果，用户可重试，
+                    // 不自动查询历史或使用新实例的令牌替旧弹窗授权。
+                    failSnapshot(current === false ? 'History Unsupported' : 'History Session Changed',
+                        current === false ? 'unsupported' : 'error');
+                });
+
                 $scope.$on('$destroy', function () {
+                    stopWatchingCapability();
                     destroyed = true;
                     generation++;
                     detailGeneration++;

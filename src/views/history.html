@@ -61,10 +61,11 @@
             <i class="fa fa-circle-o-notch fa-spin" aria-hidden="true"></i><span translate>Loading</span>
         </div>
         <div ng-if="historyState === 'unsupported'" class="history-empty history-panel">
-            <i class="fa fa-info-circle" aria-hidden="true"></i><span translate>History Unsupported</span>
+            <i class="fa fa-info-circle" aria-hidden="true"></i><span ng-bind="historyFailure | translate"></span>
+            <button type="button" class="btn history-action" ng-click="retryHistory()" translate>Retry</button>
         </div>
         <div ng-if="historyState === 'error'" class="history-empty history-panel" role="alert">
-            <i class="fa fa-exclamation-circle" aria-hidden="true"></i><span translate>History Load Failed</span>
+            <i class="fa fa-exclamation-circle" aria-hidden="true"></i><span ng-bind="historyFailure | translate"></span>
             <button type="button" class="btn history-action" ng-click="retryHistory()" translate>Retry</button>
         </div>
         <div ng-if="historyState === 'empty'" class="history-empty history-panel">

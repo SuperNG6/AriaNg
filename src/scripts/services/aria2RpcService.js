@@ -548,13 +548,13 @@
                 return invoke(buildRequestContext('getDownloadHistory', context, context.options || {}), !!returnContextOnly);
             },
             getDownloadHistoryDetail: function (context, returnContextOnly) {
-                return invoke(buildRequestContext('getDownloadHistoryDetail', context, context.id, context.options || {}), !!returnContextOnly);
+                return invoke(buildRequestContext('getDownloadHistoryDetailV2', context, context.id, context.options || {}), !!returnContextOnly);
             },
             removeDownloadHistory: function (context, returnContextOnly) {
-                return invoke(buildRequestContext('removeDownloadHistory', context, context.ids), !!returnContextOnly);
+                return invoke(buildRequestContext('removeDownloadHistoryV2', context, context.ids, context.sessionId), !!returnContextOnly);
             },
             purgeDownloadHistory: function (context, returnContextOnly) {
-                return invoke(buildRequestContext('purgeDownloadHistory', context), !!returnContextOnly);
+                return invoke(buildRequestContext('purgeDownloadHistoryV2', context, context.sessionId), !!returnContextOnly);
             },
             getVersion: function (context, returnContextOnly) {
                 return invoke(buildRequestContext('getVersion', context), !!returnContextOnly);
