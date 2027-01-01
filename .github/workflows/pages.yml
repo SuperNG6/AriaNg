@@ -16,25 +16,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  frontend-check:
+    uses: ./.github/workflows/frontend-check.yml
+    permissions:
+      contents: read
+
   build:
+    needs: frontend-check
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out source
-        uses: actions/checkout@v6
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
+      - name: Download verified standard site
+        uses: actions/download-artifact@v8
         with:
-          node-version: '24'
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      # Pages 发布标准目录构建；此命令包含 lint，发布归档与翻译冻结检查由 release 工作流负责。
-      - name: Build site
-        run: npm run build
+          name: ariang-verified-standard
+          path: dist
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

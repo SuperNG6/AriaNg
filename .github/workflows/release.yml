@@ -9,7 +9,7 @@ on:
       version:
         description: Version to release (without a v prefix)
         required: true
-        default: '2.4.0'
+        default: '2.4.1'
         type: string
 
 permissions:
@@ -20,8 +20,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  frontend-check:
+    uses: ./.github/workflows/frontend-check.yml
+    permissions:
+      contents: read
+    with:
+      release_translations: true
+
   release:
     name: Build and publish release
+    needs: frontend-check
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -37,16 +45,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24'
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run tests
-        run: npm test
-
-      - name: Validate release translations
-        run: npm run test:i18n-release
 
       # 发布前校验版本、远端标签和说明文件；手动输入通过环境变量传入脚本，避免拼接成 shell 代码。
       - name: Validate version and release state
@@ -113,15 +111,26 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "RELEASE_BODY_FILE=$RELEASE_BODY_FILE" >> "$GITHUB_ENV"
 
-      # 两种构建共享 dist，必须先归档标准版，再清理并构建单文件版。
+      # 两份制品来自同一提交的真实浏览器验收，分别下载，打包时保留各自原来的 ZIP 根目录。
+      - name: Download verified standard package
+        uses: actions/download-artifact@v8
+        with:
+          name: ariang-verified-standard
+          path: verified-standard
+
+      - name: Download verified All-in-One package
+        uses: actions/download-artifact@v8
+        with:
+          name: ariang-verified-bundle
+          path: verified-bundle
+
       - name: Build standard archive
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release
-          npx gulp clean build
           (
-            cd dist
+            cd verified-standard
             zip -qr "../release/AriaNg-${VERSION}.zip" .
           )
 
@@ -129,9 +138,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx gulp clean build-bundle
           (
-            cd dist
+            cd verified-bundle
             zip -qr "../release/AriaNg-${VERSION}-AllInOne.zip" .
           )
 

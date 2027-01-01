@@ -170,14 +170,14 @@
                             <i class="fa fa-question-circle-o"></i>
                         </a>
                     </li>
-                    <li ng-if="isTaskListPage()" ng-class="{'active': isTaskListFileListEnabled()}">
+                    <li class="ng-cloak" ng-if="isTaskListPage()" ng-class="{'active': isTaskListFileListEnabled()}">
                         <a class="toolbar" title="{{'Files' | translate}}" ng-click="toggleTaskListFileList()">
                             <i class="fa fa-list-ul"></i>
                             <span translate>Files</span>
                         </a>
                     </li>
                     <!-- 过滤服务属于应用级；离开列表后仍在此显示进度，批量提示与自动过滤提示由控制器统一决定优先级。 -->
-                    <li class="bt-file-filter-group"
+                    <li class="bt-file-filter-group ng-cloak"
                         ng-if="isNewTaskPage() || showAutomaticBtFileFilterStatus() || showBulkBtFileFilterGlobalStatus()"
                         ng-class="{'has-filter-rule': isNewTaskPage(), 'has-filter-status': showAutomaticBtFileFilterStatus() || showBulkBtFileFilterGlobalStatus()}">
                         <div class="bt-file-filter-toolbar" ng-if="isNewTaskPage()">
@@ -231,7 +231,7 @@
                     </li>
                 </ul>
             </div>
-            <div class="navbar-searchbar hidden-xs" ng-show="!isHistoryPage()">
+            <div class="navbar-searchbar hidden-xs ng-cloak" ng-show="!isHistoryPage()">
                 <ul class="nav navbar-nav">
                     <li>
                         <input id="search-box" class="form-control" type="text"
@@ -260,7 +260,7 @@
                 <li data-href-match="/stopped">
                     <a href="#!/stopped"><i class="fa fa-check-circle-o"></i> <span ng-bind="('Finished / Stopped' | translate) + (globalStat && globalStat.numStopped > 0 ? ' (' + globalStat.numStopped + ')' : '')">Finished / Stopped</span></a>
                 </li>
-                <li data-href-match="/history" ng-show="historyCapability === true">
+                <li class="ng-cloak" data-href-match="/history" ng-show="historyCapability === true">
                     <a href="#!/history"><i class="fa fa-history"></i> <span translate>Download History</span></a>
                 </li>
                 <li class="header" translate>Settings</li>
