@@ -20,7 +20,7 @@
 | --- | --- |
 | `package.json`、`package-lock.json` | 保留本分支版本系列、测试命令和锁文件格式。正常合并不把分支版本降为上游版本；确有上游依赖变更时同步更新依赖及锁文件。 |
 | `.github/workflows/release.yml` | 本分支发布入口，保留版本、翻译、归档和已有标签保护。上游 `build-release.yml` 仅在 `mayswind/AriaNg` 运行，避免两个工作流争用同一发布。 |
-| `aria2RpcService`、`aria2TaskService`、`controllers/new.js` | 批量结果保留每项的 `success`、`data`、`context.task` 和输入顺序。部分失败只将成功的元数据任务加入过滤队列；全部失败不能跳转为提交成功。 |
+| `aria2RpcService`、`aria2TaskService`、`controllers/new.js` | 批量结果保留每项的 `success`、`data`、`context.task` 和输入顺序。部分失败时，仅旧核心将成功的 BT 候选加入浏览器过滤队列。原生核心直接在添加时接收阈值。全部失败不能跳转为提交成功。 |
 | `ariaNgSettingService`、`aria2SettingService`、`directives/setting.js` | 保留连接配置快照、按 RPC 身份隔离路径历史、旧历史回退，以及异步提交绑定原连接的行为。1.3.15 合并沿用本分支的历史存储方案，而非再迁移一套存储。 |
 | BT 过滤及任务文件列表 | 保留本分支功能；按 [BT 维护指南](../.claude/skills/bt-filter-dev/SKILL.md) 检查受影响契约。 |
 | `README.md` | 保留本分支介绍、仓库及发布链接；同步适用的上游说明。 |
@@ -98,7 +98,12 @@ test/aria2/run.sh 2.2.4    # 已提交版本，用作修复前对照
 
 脚本启动三个一次性 aria2c 容器（默认镜像 `superng6/aria2:latest`，可用 `ARIA2_IMAGE` 覆盖）：A、B 是被测下载端，各自有密钥、全局下载目录和单独的工作目录；S 只负责做种。验收容器构建 AriaNg、提供测试文件和一个最小 HTTP tracker，并用 Chromium 像用户一样提交、切换 RPC 和拖动任务。每个场景都回读 aria2 的任务目录、队列顺序、文件选择和磁盘上的实际文件，不连外网，也不连接个人 RPC。退出时删除容器、网络和下载数据；报告写入 `test-results/aria2/<版本>.json` 和 `<版本>-bt.json`，任一场景失败时命令返回非零。
 
-BT 场景现场生成多文件种子，由 S 做种，所有 aria2 关闭 DHT 和本地发现，只通过验收 tracker 互相发现。覆盖本地种子、磁力和远程种子的“立即／稍后下载”、全部小文件、正在下载任务的批量过滤、关页后恢复、重复 InfoHash 复用、做种期间、做种结束和做种中删除时的磁盘状态，以及任务列表文件树。每个场景都按文件校验 SHA-1，确认大文件完整、被排除的小文件最终不存在。aria2 的 `max-concurrent-downloads` 默认是 5，做种中的任务也会计数，所以验收中的 aria2 都调到 20，避免后面的场景排队超时。限速做种用来让任务在批量过滤和 InfoHash 复用期间保持下载中。
+BT 场景现场生成多文件种子，由 S 做种。关闭 DHT 和本地发现，只通过本地 tracker 互相发现。覆盖本地种子、磁力和远程种子、立即和稍后下载、全部小文件、正在下载的任务、文件目录树及做种前后的磁盘状态。校验目标文件内容，按测试指定的清理模式检查未选文件。限速做种使任务在批量过滤和重复 InfoHash 场景中保持下载状态。
+
+脚本根据 `aria2.getVersion` 中的 `BitTorrent File Filter` 分别验收两条路径。默认镜像未必含新核心，核对 [三仓库联调记录](https://github.com/SuperNG6/aria2/blob/9a347b71ff403e948376b2f643dc34c8380fcd0b/doc/bt-file-filter-handoff.md) 并选择对应的 `ARIA2_IMAGE`。
+
+- 原生核心场景先关闭唯一页面，再启动做种端提供磁力元数据。核心必须自行筛选并完成下载。批量请求获受理后也要关页核对文件。重复 InfoHash 由核心拒绝，既有任务的手动选择保持不变。
+- 旧核心在页面关闭期间保持内容任务暂停，重新打开相同 RPC 后继续筛选。重复 InfoHash 沿用浏览器协调器的复用规则。
 
 首次运行会构建本地镜像 `ariang-aria2-qa-runner:local`（Node 24 与 Chromium 系统依赖），并复用 `ariang-npm-cache`、`ariang-playwright` 两个 Docker 卷。不要在自定义 Docker 网络的容器里再执行 `playwright install --with-deps`，那里的 apt 可能因 DNS 只返回 IPv6 地址而挂起。
 
