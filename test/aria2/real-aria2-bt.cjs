@@ -221,6 +221,47 @@ function expectDisk(torrent, expected) {
     return actual;
 }
 
+// 清理后的文件不存在不等于从未下载过。根据种子的文件偏移核对实际 BT bitfield，
+// 与选中文件相交的共享分片允许下载，仅属于未选文件的分片不应收到。
+async function expectSelectedPieces(gid, torrent, selected) {
+    const task = await rpc(A, 'aria2.tellStatus', [gid, ['bitfield', 'pieceLength', 'numPieces']]);
+    const pieceLength = Number(task.pieceLength);
+    let length = 0;
+    const spans = torrent.files.map((file, index) => {
+        const from = length;
+        length += file.size;
+        return {from, to: length, selected: selected.includes(index + 1)};
+    });
+    const count = Math.ceil(length / pieceLength);
+    assert(Number.isSafeInteger(pieceLength) && pieceLength > 0);
+    assert.strictEqual(Number(task.numPieces), count);
+    assert(/^[0-9a-f]+$/i.test(task.bitfield), 'actual payload bitfield');
+    const bitmap = Buffer.from(task.bitfield, 'hex');
+    assert.strictEqual(bitmap.length, Math.ceil(count / 8));
+    let selectedPieces = 0;
+    let excludedPieces = 0;
+    let sharedPieces = 0;
+    for (let i = 0; i < count; i++) {
+        const from = i * pieceLength;
+        const to = Math.min(length, from + pieceLength);
+        const overlaps = spans.filter((span) => span.from < to && span.to > from);
+        const wanted = overlaps.some((span) => span.selected);
+        const received = Boolean(bitmap[i >> 3] & (0x80 >> (i & 7)));
+        assert.strictEqual(received, wanted, 'payload piece ' + i + ' differs from selection');
+        if (wanted) {
+            selectedPieces++;
+            if (overlaps.some((span) => !span.selected)) {
+                sharedPieces++;
+            }
+        } else {
+            excludedPieces++;
+        }
+    }
+    assert(excludedPieces > 0, 'fixture must cover exclusively unselected pieces');
+    assert(sharedPieces > 0, 'fixture must cover shared selected/unselected pieces');
+    return {selectedPieces, excludedPieces, sharedPieces};
+}
+
 async function seed(torrent, uploadLimit) {
     const gid = await rpc(S, 'aria2.addTorrent', [torrent.torrent.toString('base64'), [],
         {dir: S.dir, 'check-integrity': 'true', 'seed-ratio': '0.0', 'max-upload-limit': uploadLimit || '0'}]);
@@ -502,7 +543,8 @@ let browser;
                 await waitComplete(child.gid);
                 const whileClosed = await selection(child.gid);
                 assert.deepStrictEqual(whileClosed.selected, t6.largeIndexes);
-                return {whileClosed, disk: expectDisk(t6, filtered(t6))};
+                const pieces = await expectSelectedPieces(child.gid, t6, whileClosed.selected);
+                return {whileClosed, pieces, disk: expectDisk(t6, filtered(t6))};
             } finally {
                 page = await context.newPage();
             }
