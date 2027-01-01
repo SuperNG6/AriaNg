@@ -194,7 +194,7 @@ async function injector(page, fn, arg) {
         assert.strictEqual(await threshold.count(),1);
         assert.strictEqual(await threshold.isEnabled(),true);
         assert.strictEqual(await threshold.inputValue(),'55');
-        report.cases.push(theme+': legacy threshold snapshot and badges restore after stop');
+        report.cases.push(theme+': legacy threshold snapshot is read-only, stop restores the saved value and clears badges');
         await injector(page,inject=>inject.get('$rootScope').$apply(()=>inject.get('$location').path('/new')));
         await page.waitForSelector('form[name="newTaskForm"]');
         if(mode==='bundle') await context.setOffline(true);
@@ -253,6 +253,8 @@ async function injector(page, fn, arg) {
         assert.deepStrictEqual(nativeBatches[1],[{methodName:'aria2.changeOption',params:[bulkGid,{'bt-min-file-size':'10MB'}]}]);
         assert.strictEqual(await page.locator('.bt-filter-badge').count(),0);
         assert.strictEqual(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+        // 上面的计数覆盖切换全程；截图等到确认框和加载遮罩消失，避免挡住结果。
+        await page.locator('.sweet-alert:visible, .sweet-overlay:visible, .cg-busy:visible').first().waitFor({state:'hidden'});
         await page.screenshot({path:path.join(output,mode+'-'+theme+'-375-accepted.png'),fullPage:true});
         report.cases.push(theme+': native default hint, mixed submission, one accepted bulk RPC, no browser jobs');
         nativeFilter=false;
