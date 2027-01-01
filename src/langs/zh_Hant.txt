@@ -376,6 +376,10 @@ History File=檔案
 History Chosen=已選擇
 History Not Chosen=未選擇
 
+History Selected Bytes=已選檔案大小
+History Piece Completed=分片完成量
+History Shared Pieces Note=未選擇的檔案可能包含已完成的共享分片，分片完成量不代表該檔案實際被保存。
+
 [error]
 unknown=不詳錯誤.
 operation.timeout=操作超時.

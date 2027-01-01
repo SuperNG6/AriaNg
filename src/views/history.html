@@ -89,14 +89,16 @@
                     <dt translate>Status</dt><dd ng-bind="historyDetailStatusLabel | translate"></dd>
                     <dt translate>History Time</dt><dd ng-bind="historyDetail.endedAtMs * 1 | date:'yyyy-MM-dd HH:mm:ss'"></dd>
                     <dt translate>History Original Path</dt><dd class="history-break" ng-bind="historyDetail.dir"></dd>
-                    <dt translate>History Downloaded</dt><dd ng-bind="(historyDetail.completedBytes | readableVolume) + ' / ' + (historyDetail.selectedBytes | readableVolume)"></dd>
+                    <dt translate>History Downloaded</dt><dd ng-bind="historyDetail.completedBytes | readableVolume"></dd>
+                    <dt translate>History Selected Bytes</dt><dd ng-bind="historyDetail.selectedBytes | readableVolume"></dd>
                     <dt translate>History Files</dt><dd ng-bind="historyDetail.selectedCount + ' / ' + historyDetail.fileCount"></dd>
                     <dt ng-if="historyDetail.infoHash">InfoHash</dt><dd ng-if="historyDetail.infoHash" class="history-break" ng-bind="historyDetail.infoHash"></dd>
                     <dt ng-if="historyDetail.status === 'failed'" translate>History Error Code</dt><dd ng-if="historyDetail.status === 'failed'" ng-bind="historyDetail.errorCode"></dd>
                 </dl>
+                <p class="text-muted" ng-if="historyDetail.protocol === 'bt'" translate>History Shared Pieces Note</p>
                 <div class="table-responsive">
                     <table class="table table-condensed">
-                        <thead><tr><th>#</th><th translate>History File</th><th translate>File Size</th><th translate>History Downloaded</th><th translate>Status</th></tr></thead>
+                        <thead><tr><th>#</th><th translate>History File</th><th translate>File Size</th><th translate>History Piece Completed</th><th translate>Status</th></tr></thead>
                         <tbody><tr ng-repeat="file in historyDetail.files track by file.index">
                             <td ng-bind="::file.index"></td><td class="history-break" ng-bind="::file.path"></td>
                             <td class="text-nowrap" ng-bind="::(file.totalBytes | readableVolume)"></td>
