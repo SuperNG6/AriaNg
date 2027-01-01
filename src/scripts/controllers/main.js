@@ -6,16 +6,24 @@
         var globalStatRefreshPromise = null;
         // 主控制器拥有过滤服务生命周期，列表路由切换不应停止后台处理；认证失败或主作用域销毁时停止。
         var btFileFilterStarted = false;
-        // One capability probe per successful connection. No history polling.
+        // Probe once per connection; transient errors get at most two retries
+        // on the existing global-stat refreshes, without a separate timer.
         var historyProbeStarted = false;
+        var historyProbeAttempts = 0;
+        var historyProbeWait = 0;
         var historyProbeGeneration = 0;
         $scope.historyCapability = null;
 
         var probeHistoryCapability = function () {
-            if (historyProbeStarted) {
+            if (historyProbeStarted || historyProbeAttempts >= 3) {
+                return;
+            }
+            if (historyProbeWait > 0) {
+                historyProbeWait--;
                 return;
             }
             historyProbeStarted = true;
+            historyProbeAttempts++;
             var generation = ++historyProbeGeneration;
             aria2SettingService.getAria2Status(function (response) {
                 if (generation !== historyProbeGeneration) {
@@ -24,6 +32,9 @@
                 var features = response.data && response.data.enabledFeatures;
                 if (response.success && Array.isArray(features)) {
                     $scope.historyCapability = features.indexOf('Download History') !== -1;
+                } else {
+                    historyProbeStarted = false;
+                    historyProbeWait = historyProbeAttempts - 1;
                 }
             }, true);
         };
@@ -51,6 +62,8 @@
             return aria2SettingService.getGlobalStat(function (response) {
                 if (!response.success) {
                     historyProbeStarted = false;
+                    historyProbeAttempts = 0;
+                    historyProbeWait = 0;
                     historyProbeGeneration++;
                     $scope.historyCapability = null;
                 }

@@ -691,6 +691,7 @@ const loadMainController = function (options) {
     options = options || {};
     let controllerDefinition;
     let globalStatCallback;
+    const historyProbes = [];
     let startCount = 0;
     let stopCount = 0;
     const broadcasts = [];
@@ -750,7 +751,12 @@ const loadMainController = function (options) {
         'aria2TaskService': {},
         'aria2SettingService': {
             getGlobalStat: function (callback) { globalStatCallback = callback; return 'global-stat-promise'; },
-            getAria2Status: function (callback) { callback({success: true, data: {enabledFeatures: []}}); }
+            getAria2Status: function (callback) {
+                historyProbes.push(callback);
+                if (!options.deferHistoryProbe) {
+                    callback({success: true, data: {enabledFeatures: []}});
+                }
+            }
         }
     };
     const names = controllerDefinition.slice(0, -1);
@@ -763,11 +769,54 @@ const loadMainController = function (options) {
         status: status,
         bulkStatus: bulkStatus,
         respondGlobalStat: function (response) { globalStatCallback(response); },
+        historyProbes: historyProbes,
         getStartCount: function () { return startCount; },
         getStopCount: function () { return stopCount; },
         broadcasts: broadcasts
     };
 };
+
+test('retries a transient history capability probe without polling supported or unsupported cores', function () {
+    const context = loadMainController({deferHistoryProbe: true});
+    const success = {success: true, data: {}};
+    context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 1);
+    context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 1); // request pending
+    context.historyProbes[0]({success: false, data: {message: 'connection reset'}});
+    context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 2);
+    context.historyProbes[1]({success: true, data: {enabledFeatures: ['Download History']}});
+    assert.strictEqual(context.scope.historyCapability, true);
+    for (let i = 0; i < 5; ++i) context.respondGlobalStat(success);
+    assert.strictEqual(context.historyProbes.length, 2);
+
+    const old = loadMainController({deferHistoryProbe: true});
+    old.respondGlobalStat(success);
+    old.historyProbes[0]({success: true, data: {enabledFeatures: []}});
+    assert.strictEqual(old.scope.historyCapability, false);
+    for (let i = 0; i < 5; ++i) old.respondGlobalStat(success);
+    assert.strictEqual(old.historyProbes.length, 1);
+
+    const failed = loadMainController({deferHistoryProbe: true});
+    failed.respondGlobalStat(success);
+    failed.historyProbes[0]({success: false});
+    failed.respondGlobalStat(success);
+    failed.historyProbes[1]({success: true, data: {enabledFeatures: null}});
+    failed.respondGlobalStat(success);
+    assert.strictEqual(failed.historyProbes.length, 2);
+    failed.respondGlobalStat(success);
+    assert.strictEqual(failed.historyProbes.length, 3);
+    failed.historyProbes[2]({success: false});
+    for (let i = 0; i < 8; ++i) failed.respondGlobalStat(success);
+    assert.strictEqual(failed.historyProbes.length, 3);
+    // A real disconnection invalidates the old connection and resets retry budget.
+    failed.respondGlobalStat({success: false, data: {message: 'network error'}});
+    failed.respondGlobalStat(success);
+    assert.strictEqual(failed.historyProbes.length, 4);
+    failed.historyProbes[3]({success: true, data: {enabledFeatures: ['Download History']}});
+    assert.strictEqual(failed.scope.historyCapability, true);
+});
 
 test('swipes fixed new-task tabs with boundaries and loads options only when needed', function () {
     const context = loadNewTaskController();

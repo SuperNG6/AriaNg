@@ -18,7 +18,7 @@
             </div>
         </header>
 
-        <form ng-submit="searchHistory()" class="history-filters history-panel" aria-label="{{'Download History' | translate}}">
+        <form ng-if="historyState !== 'unsupported'" ng-submit="searchHistory()" class="history-filters history-panel" aria-label="{{'Download History' | translate}}">
             <div class="history-filter history-query">
                 <label for="historySearchInput" translate>History Search</label>
                 <div class="history-search-input">
@@ -52,7 +52,7 @@
                 <label for="historyDateTo" translate>History To</label>
                 <input id="historyDateTo" type="date" class="form-control" ng-model="historyFilters.to">
             </div>
-            <button type="submit" class="btn btn-primary history-search-button" ng-disabled="historyBusy">
+            <button type="submit" class="btn btn-primary history-search-button" ng-disabled="historyBusy || historyState === 'loading'">
                 <i class="fa fa-search" aria-hidden="true"></i> <span translate>Search</span>
             </button>
         </form>

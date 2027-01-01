@@ -123,6 +123,9 @@
                 };
 
                 $scope.searchHistory = function () {
+                    if ($scope.historyState === 'unsupported' || $scope.historyState === 'loading') {
+                        return;
+                    }
                     appliedFilters = captureFilters();
                     reloadHistory();
                 };

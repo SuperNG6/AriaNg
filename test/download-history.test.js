@@ -96,5 +96,8 @@ context = setup(false);
 assert.equal(context.requests[0].name,'getVersion');
 context.requests[0].context.callback({success:true,data:{enabledFeatures:[]}});
 assert.equal(context.scope.historyState,'unsupported');
+context.scope.historyFilters.query = 'old backend';
+context.scope.searchHistory();
+assert.equal(context.scope.historyState,'unsupported');
 assert.equal(context.requests.length,1);
 console.log('PASS bounded history pagination, explicit filters and preserved drafts, detail paging, exact confirmation callback, stale response and old-core compatibility');
