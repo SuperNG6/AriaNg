@@ -159,7 +159,7 @@
             }
         };
 
-        var setSelectFiles = function (silent) {
+        var setSelectFiles = function () {
             if (!$scope.task || !$scope.task.files) {
                 return;
             }
@@ -179,11 +179,9 @@
 
             return aria2TaskService.selectTaskFile(gid, selectedFileIndex, function (response) {
                 pauseDownloadTaskRefresh = false;
-
-                if (response.success) {
-                    refreshDownloadTask(false);
-                }
-            }, silent);
+                // 改选被拒绝时也恢复核心的选择，避免再次弹出刷新错误。
+                refreshDownloadTask(!response.success);
+            });
         };
 
         var setSelectedNode = function (node, value) {
@@ -449,7 +447,7 @@
 
         $scope.saveChoosedFiles = function () {
             if ($scope.context.showChooseFilesToolbar) {
-                $rootScope.loadPromise = setSelectFiles(false);
+                $rootScope.loadPromise = setSelectFiles();
                 $scope.context.showChooseFilesToolbar = false;
             }
         };
@@ -605,7 +603,7 @@
             }
 
             if (!$scope.context.showChooseFilesToolbar) {
-                setSelectFiles(true);
+                setSelectFiles();
             }
         };
 

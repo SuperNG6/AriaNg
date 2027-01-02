@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def free_port():
@@ -45,6 +45,18 @@ class Fixture:
             "selectedBytes": "10", "selectedCount": "1", "fileCount": "1"
         }
 
+    @staticmethod
+    def paused_task(gid):
+        return {
+            "gid": gid, "status": "paused", "dir": "/fixture",
+            "bittorrent": {"mode": "multi", "info": {"name": "moving"}},
+            "totalLength": "20", "completedLength": "0", "numPieces": "1",
+            "pieceLength": "16384", "bitfield": "00",
+            "files": [{"index": str(i), "path": f"/fixture/moving/{i}.bin",
+                       "selected": "true", "length": "10", "completedLength": "0",
+                       "uris": []} for i in (1, 2)]
+        }
+
     def new_a(self):
         self.current = "A"
         self.items["A"] = [self.item("A-archive.zip")]
@@ -69,6 +81,12 @@ class Fixture:
             result = []
         elif method == "aria2.getGlobalOption":
             result = {"dir": "/fixture", "max-concurrent-downloads": "5"}
+        elif method == "aria2.tellStatus":
+            result = self.paused_task(params[0])
+        elif method == "system.multicall" and params[0][0]["methodName"] == "aria2.tellStatus":
+            result = [[self.paused_task(params[0][0]["params"][0])]]
+        elif method == "aria2.changeOption":
+            error = "Cannot change options while paused files are being moved."
         elif method == "aria2.getDownloadHistory" and self.supported:
             options = params[0] if params else {}
             if options.get("sessionId", session_id) != session_id:
@@ -120,7 +138,8 @@ def run(browser, web, protocol, evidence):
     options = {
         "language": "en", "theme": "light", "rpcHost": "127.0.0.1",
         "rpcPort": str(rpc_port), "protocol": protocol, "httpMethod": "POST",
-        "rpcInterface": "jsonrpc", "globalStatRefreshInterval": 1000
+        "rpcInterface": "jsonrpc", "globalStatRefreshInterval": 1000,
+        "downloadTaskRefreshInterval": 0
     }
     context.add_init_script(script="localStorage.setItem('AriaNg.Options'," +
                             json.dumps(json.dumps(options)) + ");")
@@ -249,6 +268,13 @@ def run(browser, web, protocol, evidence):
 
     # No extra history list/detail/mutation calls while outside history page.
     idle_outside = idle_probes()
+    # Direct checkboxes submit immediately, without the Choose Files toolbar.
+    page.goto(web + "#!/task/detail/0000000000000001")
+    page.get_by_text("Files", exact=True).first.click()
+    page.locator('label[for="file_1"]').click()
+    page.locator(".sweet-alert").get_by_text("Files are being moved.", exact=False).wait_for()
+    expect(page.locator("#file_1")).to_be_checked()
+    cases.append("busy move rejects direct file selection and restores the checkbox")
     assert not errors, errors
     context.close()
     return {"protocol": protocol, "cases": cases, "pageErrors": errors,
