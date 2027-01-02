@@ -62,7 +62,7 @@ const server = http.createServer((req, res) => {
     if (!target.startsWith(path.join(root,'dist')+path.sep) || !fs.existsSync(target)) {res.writeHead(404);res.end();return;}
     res.writeHead(200,{'Content-Type':mime[path.extname(target)]||'application/octet-stream'});fs.createReadStream(target).pipe(res);
 });
-let browser;
+let browser, activePage;
 async function swipe(page, left) {
     const cdp=await page.context().newCDPSession(page);
     const from=left?320:55,to=left?55:320;
@@ -70,6 +70,38 @@ async function swipe(page, left) {
     for(let i=1;i<=6;i++) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:from+(to-from)*i/6,y:430}]});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await cdp.detach();
+}
+// 模拟旧关闭动画的定时器被繁忙浏览器延后，而不是用固定 sleep 假设动画已完成。
+async function postponeHiddenDialogClose(page) {
+    return page.evaluateHandle(() => {
+        const close = window.swal.close;
+        const timeout = window.setTimeout;
+        const pending = [];
+        window.swal.close = function () {
+            const modal = document.querySelector('.sweet-alert');
+            if (!modal || getComputedStyle(modal).display !== 'none') {
+                return close.apply(this, arguments);
+            }
+            window.setTimeout = function (callback, delay, ...args) {
+                // SweetAlert 1.x 的 fadeOut 使用 5ms 递归定时器；只延后隐藏弹窗的旧关闭操作。
+                if (delay === 5 && typeof callback === 'function') {
+                    pending.push(() => callback(...args));
+                    return -1;
+                }
+                return timeout.apply(window, arguments);
+            };
+            try {
+                return close.apply(this, arguments);
+            } finally {
+                window.setTimeout = timeout;
+            }
+        };
+        return () => {
+            window.swal.close = close;
+            pending.forEach(run => run());
+            return pending.length;
+        };
+    });
 }
 async function injector(page, fn, arg) {
     return page.evaluate(({fn,arg}) => {
@@ -87,6 +119,7 @@ async function injector(page, fn, arg) {
     for(const theme of ['light','dark']) {
         const context=await browser.newContext({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
         const page=await context.newPage();
+        activePage=page;
         page.on('pageerror',error=>report.errors.push(error.message));
         page.on('response',response=>{
             if(response.status()>=400) report.errors.push('HTTP '+response.status()+' '+response.url());
@@ -231,6 +264,7 @@ async function injector(page, fn, arg) {
         await page.locator('.bt-filter-hint').getByText(/close this page/).waitFor();
         await page.fill('.bt-file-filter-size','10');
         await page.fill('textarea[name="urls"]','https://example.invalid/sample.torrent?token=1\nhttps://example.invalid/plain');
+        const postponedClose=await postponeHiddenDialogClose(page);
         await page.click('form[name="newTaskForm"] button[type="submit"]');
         await page.waitForSelector('.bulk-bt-filter-controls button:enabled');
         assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+2,'filtered submission');
@@ -251,6 +285,11 @@ async function injector(page, fn, arg) {
             return ()=>{ observer.disconnect(); record(); return [...counts]; };
         });
         await page.locator('.sweet-alert.visible button.confirm').waitFor();
+        const postponed=await postponedClose.evaluate(flush=>flush());
+        await postponedClose.dispose();
+        report.cases.push(theme+': released '+postponed+' delayed hidden-dialog close timers');
+        assert.strictEqual(await page.locator('.sweet-alert.visible button.confirm').isVisible(),true,
+            'a stale close from the prior route must not hide the new bulk confirmation');
         assert.strictEqual(report.rpcMethods['aria2.getVersion'],priorProbes+3,'bulk preview');
         await page.click('.sweet-alert.visible button.confirm');
         await page.locator('.bulk-bt-filter-state').getByText(/1 accepted/).waitFor();
@@ -268,6 +307,31 @@ async function injector(page, fn, arg) {
         await page.locator('.sweet-alert:visible, .sweet-overlay:visible, .cg-busy:visible').first().waitFor({state:'hidden'});
         await page.screenshot({path:path.join(output,mode+'-'+theme+'-375-accepted.png'),fullPage:true});
         report.cases.push(theme+': native default hint, mixed submission, one accepted bulk RPC, no browser jobs');
+        // 正例：已显示的弹窗切路由必须真正关闭；隐藏时不恢复旧的焦点。
+        await page.locator('a[ng-href="#!/new"]').focus();
+        await injector(page,inject=>inject.get('$rootScope').$apply(()=>
+            inject.get('ariaNgCommonService').confirm('Confirm Clear','Cancel','warning')));
+        await page.locator('.sweet-alert.visible button.confirm').waitFor({state:'visible'});
+        await injector(page,inject=>inject.get('$rootScope').$apply(()=>inject.get('$location').path('/new')));
+        await page.locator('.sweet-alert').waitFor({state:'hidden'});
+        await page.waitForSelector('form[name="newTaskForm"]');
+        const urls=page.locator('textarea[name="urls"]');
+        await urls.focus();
+        await injector(page,inject=>inject.get('$rootScope').$apply(()=>inject.get('ariaNgCommonService').closeAllDialogs()));
+        assert.strictEqual(await urls.evaluate(input=>document.activeElement===input),true,'hidden dialog close must keep current focus');
+        // 尚未添加 visible（500ms）也属于已打开，不能漏关。
+        const openingClosed=await injector(page,inject=>{
+            const root=inject.get('$rootScope'), common=inject.get('ariaNgCommonService');
+            root.$apply(()=>common.confirm('Confirm Clear','Cancel','warning'));
+            const modal=document.querySelector('.sweet-alert');
+            const opening=modal.classList.contains('showSweetAlert')&&!modal.classList.contains('visible');
+            root.$apply(()=>inject.get('$location').path('/downloading'));
+            return opening;
+        });
+        assert.strictEqual(openingClosed,true,'test must close while dialog is opening, before visible is added');
+        await page.locator('.sweet-alert').waitFor({state:'hidden'});
+        assert.strictEqual(await page.locator('.sweet-alert.showSweetAlert').count(),0,'opening dialog must really close on route change');
+        report.cases.push(theme+': open/opening dialog closes on route change; hidden dialog preserves focus');
         nativeFilter=false;
         await context.close();
     }
@@ -281,8 +345,21 @@ async function injector(page, fn, arg) {
         fs.cpSync(path.join(root, 'dist'), target, {recursive: true, errorOnExist: true, force: false});
     }
     console.log(JSON.stringify(report,null,2));
-})().catch(error => {
+})().catch(async error => {
     report.errors.push(error.stack);
+    if(activePage&&!activePage.isClosed()) {
+        try {
+            report.failurePage=await activePage.evaluate(()=>{
+                const modal=document.querySelector('.sweet-alert'), button=modal&&modal.querySelector('button.confirm');
+                return {route:location.hash,modal:modal?{classes:modal.className,display:getComputedStyle(modal).display,
+                    opacity:getComputedStyle(modal).opacity,title:modal.querySelector('h2').textContent,
+                    confirmVisible:!!(button&&button.getClientRects().length)}:null};
+            });
+            await activePage.screenshot({path:path.join(output,mode+'-failure.png'),fullPage:true,timeout:5000});
+        } catch(diagnosticError) {
+            report.diagnosticError=diagnosticError.message;
+        }
+    }
     console.error(error.stack);
     process.exitCode = 1;
 }).finally(async () => {
