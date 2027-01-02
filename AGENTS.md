@@ -74,6 +74,13 @@ Use focused Conventional Commit-style subjects seen in history: `feat:`, `fix:`,
 
 Never commit aria2 RPC secrets, personal endpoints, tokens, `node_modules/`, or generated `dist/` files. When preparing a release, synchronize `package.json`, both the top-level and root-package versions in `package-lock.json`, the current literals in `test/release-workflow.test.js`, and the `workflow_dispatch` default in `.github/workflows/release.yml`; create `docs/releases/$VERSION.md`. Keep release version, translation, archive integrity, and existing-tag protection checks.
 
+### Codex writes the release notes before publishing
+
+1. Compare the intended commit with the previous published SuperNG6/AriaNg release on this line. Read the previous notes, merged PRs and relevant diffs. Check the affected screens, translations, PRDs and browser results. Verify any required aria2 RPC capability and the behavior with an older core. Treat upstream notes as evidence only for changes actually included here.
+2. Write Simplified Chinese for someone using the web UI. Start with the most useful change in one sentence. Describe the action, where to find it using the actual Chinese control labels, and what the user will see. For example, explain whether a user can close the browser after submitting a magnet link and who finishes filtering. Mention mobile, theme or browser differences only when relevant and verified. Distinguish browser settings from data stored by aria2.
+3. Under the exact first line `# AriaNg X.Y.Z` in `docs/releases/X.Y.Z.md`, use only the sections that help this release, typically 新功能, 体验优化, 问题修复, 升级说明. Lead with the symptom and result of a fix. Give the right installation choice (standard web deployment or AllInOne) and any actual migration steps. Omit commit lists, test counts, empty sections and repeated old features. A maintenance release can be one short paragraph.
+4. Commit the reviewed notes with the version changes before tagging or dispatching. The workflow uses the version as title and removes the matching first line. Check the rendered body, links and both ZIP names against the published tag. Don't imply that an existing Docker image has already picked up the new UI.
+
 ## BT Small-File Filter Feature
 
 For BT state-machine, RPC, badge, or copy changes, use the task index in [.claude/skills/bt-filter-dev/SKILL.md](.claude/skills/bt-filter-dev/SKILL.md) and read the relevant sections before editing. Reuse already-read, unchanged material. Service changes require understanding the affected lifecycle and recovery invariants; copy-only edits do not require reading state-machine history.
