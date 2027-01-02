@@ -36,6 +36,19 @@
                     return date.getFullYear() + '-' + (date.getMonth() + 1) + '-' + date.getDate();
                 };
 
+                // 归档状态仍是 completed，单独展示移动时的真实下载状态。
+                var statusView = function (item) {
+                    if (item.status === 'completed') {
+                        if (item.completionReason === 'movedAfterPause' && item.incompleteManualMove === 'true') {
+                            return {key: 'incomplete', icon: 'fa-exclamation-triangle', label: 'History Incomplete Manual Move'};
+                        }
+                        return {key: 'completed', icon: 'fa-check-circle', label: 'Completed'};
+                    }
+                    return item.status === 'removed' ?
+                        {key: 'removed', icon: 'fa-minus-circle', label: 'Removed'} :
+                        {key: 'failed', icon: 'fa-exclamation-circle', label: 'History Failed'};
+                };
+
                 var groupItems = function (items) {
                     var now = new Date();
                     var yesterday = new Date(now.getTime());
@@ -52,8 +65,7 @@
                             groups.push(group);
                         }
                         item.time = $filter('date')(date, 'HH:mm');
-                        item.statusLabel = item.status === 'completed' ? 'Completed' :
-                            (item.status === 'removed' ? 'Removed' : 'History Failed');
+                        item.statusView = statusView(item);
                         group.items.push(item);
                     });
                     return groups;
@@ -236,8 +248,7 @@
                             $scope.historyDetail = response.data;
                             $scope.historyDetailHasNext = offset + filePageSize < Number(response.data.totalFileCount);
                             $scope.historyDetailHasPrevious = offset > 0;
-                            $scope.historyDetailStatusLabel = response.data.status === 'completed' ? 'Completed' :
-                                (response.data.status === 'removed' ? 'Removed' : 'History Failed');
+                            $scope.historyDetail.statusView = statusView(response.data);
                         }
                     });
                 };

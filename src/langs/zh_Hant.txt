@@ -362,6 +362,11 @@ History To=結束日期
 History Today=今天
 History Yesterday=昨天
 History Failed=失敗
+History Moved After Pause=暫停後移動
+History Incomplete Manual Move=手動移動（未完成）
+History Incomplete Manual Move Note=移動時下載尚未完成，部分檔案可能遺失或內容不完整。
+History Moved Complete Note=移動前，已選檔案均已下載完成。
+History Moved After Pause Note=檔案可能不完整，請比較已下載量和已選檔案大小。
 History Load Failed=無法讀取或更新歷史，請重試。
 History Session Changed=aria2 執行個體或歷史頁面已變更，請重新整理後再確認。
 History Guard Unsupported=目前 aria2 需升級才能安全使用下載歷史。
@@ -455,6 +460,7 @@ debug.latest-logs=最近 {{count}} 條記錄
 
 [rpc.error]
 unauthorized=認證失敗!
+pauseMoveBusy=正在移動檔案，暫時無法恢復下載或修改任務。移動完成後請查看下載歷史和等待清單。
 
 [option]
 keep-files=保留檔案
