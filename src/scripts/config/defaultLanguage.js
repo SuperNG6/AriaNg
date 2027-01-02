@@ -132,6 +132,11 @@
             'History Today': 'Today',
             'History Yesterday': 'Yesterday',
             'History Failed': 'Failed',
+            'History Moved After Pause': 'Moved after pause',
+            'History Incomplete Manual Move': 'Manual move (incomplete)',
+            'History Incomplete Manual Move Note': 'The download was incomplete when the files were moved. Some files may be missing or only partially downloaded.',
+            'History Moved Complete Note': 'All selected files had finished downloading before the move.',
+            'History Moved After Pause Note': 'The files may be incomplete. Compare the downloaded size with the size of the selected files.',
             'History Load Failed': 'Could not load or update history. Please retry.',
             'History Session Changed': 'The aria2 instance or history view changed. Refresh and confirm again.',
             'History Guard Unsupported': 'This aria2 instance needs an update to safely use download history.',
@@ -457,7 +462,8 @@
             },
             'rpc': {
                 'error': {
-                    'unauthorized': 'Authorization Failed!'
+                    'unauthorized': 'Authorization Failed!',
+                    'pauseMoveBusy': 'Files are being moved. You cannot resume or change this task until the move finishes.'
                 }
             },
             'option': {

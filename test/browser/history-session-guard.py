@@ -144,6 +144,7 @@ def run(browser, web, protocol, evidence):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(web + "#!/history")
     page.get_by_text("A-archive.zip", exact=True).wait_for(timeout=15000)
+    assert not page.locator(".history-moved").count()
     sidebar = page.locator('a[href="#!/history"]')
     sidebar.wait_for(state="visible")
     cases = []
@@ -196,9 +197,19 @@ def run(browser, web, protocol, evidence):
             page.screenshot(path=str(evidence / (protocol + "-session-rejected.png")))
 
     fixture.new_a()
+    fixture.items["A"][0].update(completionReason="movedAfterPause", completedBytes="7",
+                                 incompleteManualMove="true")
     refresh()
+    row = page.locator(".history-task-row")
+    row.get_by_text("Moved after pause", exact=True).wait_for()
+    row.get_by_text("Manual move (incomplete)", exact=True).wait_for()
+    assert not row.locator(".history-status-completed").count()
     page.get_by_text("A-archive.zip", exact=True).click()
     page.locator(".history-summary-name").get_by_text("A-archive.zip", exact=True).wait_for()
+    page.locator(".history-metadata").get_by_text("Moved after pause", exact=True).wait_for()
+    page.locator(".history-metadata").get_by_text("The download was incomplete", exact=False).wait_for()
+    page.locator(".history-summary").get_by_text("Manual move (incomplete)", exact=True).wait_for()
+    cases.append("incomplete manual moves are marked in list and detail")
     detail = [c for c in fixture.calls if c[0] == "aria2.getDownloadHistoryDetailV2"][-1]
     assert detail[1][1]["sessionId"] == fixture.sessions["A"]
     page.get_by_role("button", name="Close", exact=True).click()
@@ -212,6 +223,7 @@ def run(browser, web, protocol, evidence):
     fixture.new_a()
     page.locator(".history-header-actions button").first.click()
     page.get_by_text("A-archive.zip", exact=True).wait_for()
+    assert not page.locator(".history-moved").count()
     page.locator(".history-row-delete").click()
     fixture.current = "old"
     confirm()

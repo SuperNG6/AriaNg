@@ -102,11 +102,19 @@
                                         <span class="history-file-icon" ng-class="::{'history-file-bt': item.protocol === 'bt'}" aria-hidden="true"><i class="fa" ng-class="::(item.protocol === 'bt' ? 'fa-file-archive-o' : 'fa-file-o')"></i></span>
                                         <span class="history-task-copy">
                                             <span class="history-task-name" ng-bind="::item.name"></span>
-                                            <span class="history-task-meta" ng-bind="::(item.protocol.toUpperCase() + ' · ' + item.time)"></span>
+                                            <span class="history-task-meta">
+                                                <span ng-bind="::(item.protocol.toUpperCase() + ' · ' + item.time)"></span>
+                                                <span class="history-moved" ng-if="::(item.completionReason === 'movedAfterPause')" translate>History Moved After Pause</span>
+                                            </span>
                                         </span>
                                     </button>
                                 </td>
-                                <td class="history-status-cell"><span class="history-status" ng-class="::('history-status-' + item.status)"><i class="fa" ng-class="::(item.status === 'completed' ? 'fa-check-circle' : (item.status === 'failed' ? 'fa-exclamation-circle' : 'fa-minus-circle'))" aria-hidden="true"></i><span ng-bind="::(item.statusLabel | translate)"></span></span></td>
+                                <td class="history-status-cell">
+                                    <span class="history-status" ng-class="::('history-status-' + item.statusView.key)">
+                                        <i class="fa" ng-class="::item.statusView.icon" aria-hidden="true"></i>
+                                        <span ng-bind="::(item.statusView.label | translate)"></span>
+                                    </span>
+                                </td>
                                 <td class="history-size-cell"><small class="history-mobile-caption" translate>History Downloaded</small><span ng-bind="::(item.completedBytes | readableVolume)"></span></td>
                                 <td class="history-files-cell"><small class="history-mobile-caption" translate>History Files</small><span class="history-file-count"><i class="fa fa-files-o" aria-hidden="true"></i> <span ng-bind="::(item.selectedCount + ' / ' + item.fileCount)"></span></span></td>
                                 <td class="history-row-action"><button type="button" class="history-icon-button history-row-delete" title="{{'Delete' | translate}}" aria-label="{{'Delete' | translate}}" ng-click="deleteHistoryItem(item)" ng-disabled="historyBusy"><i class="fa fa-trash-o" aria-hidden="true"></i></button></td>
@@ -144,7 +152,10 @@
                         <h4 class="history-break" ng-bind="historyDetail.name"></h4>
                         <span class="history-task-meta"><span ng-bind="historyDetail.protocol.toUpperCase()"></span><span aria-hidden="true"> · </span><span ng-bind="historyDetail.endedAtMs * 1 | date:'yyyy-MM-dd HH:mm:ss'"></span></span>
                     </div>
-                    <span class="history-status" ng-class="'history-status-' + historyDetail.status"><i class="fa" ng-class="historyDetail.status === 'completed' ? 'fa-check-circle' : (historyDetail.status === 'failed' ? 'fa-exclamation-circle' : 'fa-minus-circle')" aria-hidden="true"></i><span ng-bind="historyDetailStatusLabel | translate"></span></span>
+                    <span class="history-status" ng-class="'history-status-' + historyDetail.statusView.key">
+                        <i class="fa" ng-class="historyDetail.statusView.icon" aria-hidden="true"></i>
+                        <span ng-bind="historyDetail.statusView.label | translate"></span>
+                    </span>
                 </header>
                 <div class="history-summary-metrics">
                     <div class="history-metric"><span translate>History Downloaded</span><strong ng-bind="historyDetail.completedBytes | readableVolume"></strong></div>
@@ -152,6 +163,14 @@
                     <div class="history-metric"><span translate>History Files</span><strong ng-bind="historyDetail.selectedCount + ' / ' + historyDetail.fileCount"></strong></div>
                 </div>
                 <dl class="history-metadata">
+                    <div ng-if="historyDetail.completionReason === 'movedAfterPause'">
+                        <dt translate>History Moved After Pause</dt>
+                        <dd ng-switch="historyDetail.incompleteManualMove">
+                            <span ng-switch-when="true" translate>History Incomplete Manual Move Note</span>
+                            <span ng-switch-when="false" translate>History Moved Complete Note</span>
+                            <span ng-switch-default translate>History Moved After Pause Note</span>
+                        </dd>
+                    </div>
                     <div><dt translate>History Original Path</dt><dd class="history-break" ng-bind="historyDetail.dir"></dd></div>
                     <div ng-if="historyDetail.infoHash"><dt>InfoHash</dt><dd class="history-break history-hash" ng-bind="historyDetail.infoHash"></dd></div>
                     <div ng-if="historyDetail.status === 'failed'"><dt translate>History Error Code</dt><dd ng-bind="historyDetail.errorCode"></dd></div>

@@ -39,6 +39,24 @@ function setup(capability) {
 function item(id) {
     return {id, endedAtMs: '1798774320000', status: 'completed'};
 }
+for (const [fields, expected] of [
+    [{completionReason:'movedAfterPause', incompleteManualMove:'true'}, 'History Incomplete Manual Move'],
+    [{completionReason:'movedAfterPause', incompleteManualMove:'false'}, 'Completed'],
+    [{completionReason:'movedAfterPause'}, 'Completed'],
+    [{completedBytes:'7', selectedBytes:'10'}, 'Completed'],
+    [{status:'failed'}, 'History Failed'],
+    [{status:'removed'}, 'Removed']
+]) {
+    const test = setup(true);
+    const record = Object.assign(item('10'), fields);
+    test.requests[0].context.callback({success:true,data:{sessionId:sessionA,items:[record]}});
+    const row = test.scope.historyGroups[0].items[0];
+    assert.equal(row.statusView.label, expected);
+    assert.equal(row.status, fields.status || 'completed');
+    test.scope.showHistoryDetail(row);
+    test.requests[1].context.callback({success:true,data:Object.assign(item('10'), fields, {files:[], totalFileCount:'0'})});
+    assert.equal(test.scope.historyDetail.statusView.label, expected);
+}
 let context = setup(true);
 assert.equal(context.requests.length, 1);
 assert.equal(context.requests[0].context.options.limit, 50);

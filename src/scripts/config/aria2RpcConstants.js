@@ -10,6 +10,12 @@
         Unauthorized: {
             message: 'Unauthorized',
             tipTextKey: 'rpc.error.unauthorized'
+        },
+        'Cannot resume while paused files are being moved.': {
+            tipTextKey: 'rpc.error.pauseMoveBusy'
+        },
+        'Cannot change options while paused files are being moved.': {
+            tipTextKey: 'rpc.error.pauseMoveBusy'
         }
     });
 }());
