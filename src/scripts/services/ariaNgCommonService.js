@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    angular.module('ariaNg').factory('ariaNgCommonService', ['$window', '$location', '$timeout', 'base64', 'moment', 'SweetAlert', 'ariaNgConstants', 'ariaNgLocalizationService', function ($window, $location, $timeout, base64, moment, SweetAlert, ariaNgConstants, ariaNgLocalizationService) {
+    angular.module('ariaNg').factory('ariaNgCommonService', ['$window', '$rootScope', '$location', '$timeout', 'base64', 'moment', 'SweetAlert', 'ariaNgConstants', 'ariaNgLocalizationService', function ($window, $rootScope, $location, $timeout, base64, moment, SweetAlert, ariaNgConstants, ariaNgLocalizationService) {
         var getTimeOption = function (time) {
             var name = '';
             var value = time;
@@ -143,7 +143,14 @@
                 showConfirmDialog(title, text, type, callback, notClose, extendSettings);
             },
             closeAllDialogs: function () {
-                SweetAlert.close();
+                // 与 angular-sweetalert 的 $evalAsync 关闭顺序一致；隐藏或已开始关闭的弹窗不再启动 fadeOut。
+                // visible 类由 SweetAlert 延迟添加，showSweetAlert 才包含正在打开的状态。
+                $rootScope.$evalAsync(function () {
+                    var modal = $window.document.querySelector('.sweet-alert.showSweetAlert');
+                    if (modal && $window.getComputedStyle(modal).display !== 'none') {
+                        $window.swal.close();
+                    }
+                });
             },
             getFileExtension: function (filePath) {
                 if (!filePath || filePath.lastIndexOf('.') < 0) {
